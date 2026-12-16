@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { readAvatar3D, saveAvatar3D, TalkingLeo, useSpeech } from '@/features/avatar';
 import { Avatar } from '@/features/chat/components/Avatar';
 import { MessageList } from '@/features/chat/components/MessageList';
 import { RecorderControls } from '@/features/chat/components/RecorderControls';
+import { useVoiceOnly } from '@/features/chat/useVoiceOnly';
 import { useScenario } from '../useScenario';
 import { ScenarioSettings } from './ScenarioSettings';
-import { menuImage, scenarioBackground, type MenuItem, type Scenario } from '../data';
+import { MenuStrip } from './MenuStrip';
+import { menuImage, scenarioBackground, type Scenario } from '../data';
 
 export function ScenarioChat({
   scenario,
@@ -17,7 +20,33 @@ export function ScenarioChat({
   scope?: string;
   onExit: () => void;
 }) {
-  const s = useScenario(scenario, scope);
+  const speech = useSpeech();
+  const { speak, stop, unlock } = speech;
+  const [avatar3D, setAvatar3D] = useState(readAvatar3D);
+  const { voiceOnly, toggleVoiceOnly } = useVoiceOnly();
+
+  // No cenário com personagem, a voz passa por ele (é o que move a boca).
+  const speakAsCharacter = useCallback(
+    (text: string, audio: string) => speak(text, audio).catch(() => new Audio(audio).play()),
+    [speak],
+  );
+  const play = scenario.avatar3D ? speakAsCharacter : undefined;
+  const s = useScenario(scenario, scope, play);
+
+  // O navegador só libera o som a partir de um toque: aproveita o que abriu a
+  // tela e, se não bastar, os próximos.
+  useEffect(() => {
+    if (!scenario.avatar3D) return;
+    unlock();
+    window.addEventListener('pointerdown', unlock);
+    return () => window.removeEventListener('pointerdown', unlock);
+  }, [scenario.avatar3D, unlock]);
+
+  function toggleAvatar3D() {
+    saveAvatar3D(!avatar3D);
+    setAvatar3D(!avatar3D);
+  }
+
   const [bgFailed, setBgFailed] = useState(false);
   const background = scenarioBackground(scenario, scope); // cena certa por escopo
 
@@ -25,22 +54,37 @@ export function ScenarioChat({
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border">
       {/* Cena de fundo (muda conforme o cenário/área escolhida) */}
       {background && !bgFailed ? (
-        <img
-          src={menuImage(background, 600)}
-          alt=""
-          onError={() => setBgFailed(true)}
-          className="absolute inset-0 h-full w-full object-cover"
-        />
+        // a moldura corta a ampliação da foto, para ela não criar rolagem no cartão
+        <div className="absolute inset-0 overflow-hidden">
+          <img
+            src={menuImage(background, 600)}
+            alt=""
+            onError={() => setBgFailed(true)}
+            className={cn('h-full w-full object-cover', scenario.avatar3D && 'scale-110 blur-[3px]')}
+          />
+        </div>
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-amber-200 to-orange-400" />
       )}
       {/* Overlay para legibilidade */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/20 to-black/70" />
+      {scenario.avatar3D ? (
+        <>
+          <TalkingLeo speech={speech} enabled={avatar3D} className="absolute inset-0" />
+          <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/60 to-transparent" />
+        </>
+      ) : (
+        <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/20 to-black/70" />
+      )}
 
       {/* Conteúdo sobre a cena */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         {/* Header */}
-        <div className="flex shrink-0 items-center gap-2 px-3 py-2">
+        <div
+          className={cn(
+            'relative z-20 flex shrink-0 gap-2 px-3 py-2',
+            scenario.avatar3D ? 'h-[30%] items-start' : 'items-center',
+          )}
+        >
           <button
             type="button"
             onClick={onExit}
@@ -70,22 +114,24 @@ export function ScenarioChat({
             onToggleTimer={s.toggleTimer}
             correctGrammar={s.correctGrammar}
             onToggleGrammar={s.toggleGrammar}
+            avatar3D={avatar3D}
+            onToggleAvatar3D={scenario.avatar3D ? toggleAvatar3D : undefined}
+            voiceOnly={voiceOnly}
+            onToggleVoiceOnly={toggleVoiceOnly}
           />
         </div>
 
         {/* Mensagens sobre a cena */}
-        <MessageList entries={s.entries} stage={s.stage} />
+        <MessageList
+          entries={s.entries}
+          stage={s.stage}
+          onReplay={play}
+          floating={scenario.avatar3D}
+          voiceOnly={voiceOnly}
+        />
 
         {/* Alimentos — colados ao chat, parte da cena (só quando há cardápio) */}
-        {scenario.menu.length > 0 && (
-          <div className="shrink-0 px-2 pb-1 pt-1">
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {scenario.menu.map((item) => (
-                <MenuCard key={item.en} item={item} />
-              ))}
-            </div>
-          </div>
-        )}
+        {scenario.menu.length > 0 && <MenuStrip items={scenario.menu} />}
 
         {/* Barra do cronômetro (só quando ligado) */}
         {s.timerEnabled && (
@@ -106,33 +152,17 @@ export function ScenarioChat({
             seconds={s.recordSeconds}
             busy={s.busy}
             hint={s.recorderError}
-            onStart={s.startRecording}
+            onStart={() => {
+              stop(); // não grava a voz do personagem junto
+              return s.startRecording();
+            }}
             onStop={s.stopAndSend}
             onCancel={s.cancelRecording}
             onSend={s.sendText}
+            voiceOnly={voiceOnly}
           />
         </div>
       </div>
-    </div>
-  );
-}
-
-function MenuCard({ item }: { item: MenuItem }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className="flex w-[72px] shrink-0 flex-col items-center rounded-xl bg-black/35 p-1.5 text-center text-white backdrop-blur">
-      {failed ? (
-        <span className="flex h-12 w-full items-center justify-center text-2xl">{item.emoji}</span>
-      ) : (
-        <img
-          src={menuImage(item.file)}
-          alt={item.en}
-          onError={() => setFailed(true)}
-          className="h-12 w-full rounded-lg object-cover"
-        />
-      )}
-      <span className="mt-1 w-full truncate text-[11px] font-medium">{item.en}</span>
-      <span className="text-[10px] text-white/80">{item.price}</span>
     </div>
   );
 }

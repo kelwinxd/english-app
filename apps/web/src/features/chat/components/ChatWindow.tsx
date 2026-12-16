@@ -1,4 +1,5 @@
 import type { Character, Entry, Stage } from '../types';
+import { useVoiceOnly } from '../useVoiceOnly';
 import { ChatHeader } from './ChatHeader';
 import { MessageList } from './MessageList';
 import { RecorderControls } from './RecorderControls';
@@ -26,6 +27,7 @@ export function ChatWindow(props: {
   onCancel: () => void;
   onSend: (text: string) => void;
 }) {
+  const { voiceOnly, toggleVoiceOnly } = useVoiceOnly();
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-background">
       <div className="shrink-0 border-b px-4 pt-4">
@@ -34,10 +36,12 @@ export function ChatWindow(props: {
           turns={props.turns}
           correctGrammar={props.correctGrammar}
           onToggleGrammar={props.onToggleGrammar}
+          voiceOnly={voiceOnly}
+          onToggleVoiceOnly={toggleVoiceOnly}
         />
       </div>
 
-      <MessageList entries={props.entries} stage={props.stage} />
+      <MessageList entries={props.entries} stage={props.stage} voiceOnly={voiceOnly} />
 
       <div className="shrink-0 border-t px-4 py-2">
         {props.error && <p className="mb-2 text-sm text-destructive">{props.error}</p>}
@@ -51,6 +55,7 @@ export function ChatWindow(props: {
           onStop={props.onStop}
           onCancel={props.onCancel}
           onSend={props.onSend}
+          voiceOnly={voiceOnly}
         />
       </div>
     </div>

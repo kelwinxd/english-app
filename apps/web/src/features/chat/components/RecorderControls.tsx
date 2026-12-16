@@ -12,6 +12,7 @@ export function RecorderControls({
   onStop,
   onCancel,
   onSend,
+  voiceOnly = false,
 }: {
   limitReached: boolean;
   isRecording: boolean;
@@ -22,6 +23,7 @@ export function RecorderControls({
   onStop: () => void;
   onCancel: () => void;
   onSend: (text: string) => void;
+  voiceOnly?: boolean; // sem caixa de texto: só o microfone
 }) {
   const [text, setText] = useState('');
 
@@ -63,6 +65,23 @@ export function RecorderControls({
         >
           <Square className="h-4 w-4" />
         </button>
+      </div>
+    );
+  }
+
+  if (voiceOnly) {
+    return (
+      <div className="flex flex-col items-center gap-1 py-1">
+        <button
+          type="button"
+          onClick={onStart}
+          disabled={busy}
+          aria-label="Falar"
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform active:scale-95 disabled:opacity-50"
+        >
+          <Mic className="h-6 w-6" />
+        </button>
+        <span className="text-xs text-muted-foreground">{hint ?? (busy ? 'aguarde a resposta…' : 'Toque para falar')}</span>
       </div>
     );
   }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRecorder } from '@/hooks/useRecorder';
 import { sendMessageStream, sendMessageTextStream, speakText } from '@/features/chat/api/chatApi';
+import { playAudio, revealWithAudio } from '@/features/chat/revealWithAudio';
 import type { ChatStreamEvent, Correction, Entry, Stage } from '@/features/chat/types';
 import type { Scenario } from './data';
 
@@ -14,7 +15,16 @@ const TIMEOUT_LINES = [
   "Take your time... did you understand me? Is everything alright?",
 ];
 
-export function useScenario(scenario: Scenario, scope?: string) {
+/** Toca a voz; resolve quando ela começa (é quando a fala aparece na tela). */
+type PlayVoice = (text: string, audio: string) => Promise<unknown>;
+
+/** `play` permite que outro componente fale (ex.: o personagem 3D move a boca). */
+export function useScenario(scenario: Scenario, scope?: string, play: PlayVoice = playAudio) {
+  const playRef = useRef(play);
+  playRef.current = play;
+  // A resposta só aparece quando a voz começa; até lá fica o "digitando".
+  const pendingReplyRef = useRef<string | null>(null);
+  const revealRef = useRef<Promise<void> | null>(null);
   // Escopo escolhido (ex.: área de trabalho) resolve a fala de abertura e o
   // contexto enviado à IA. {scope} nos templates vira a opção escolhida.
   const fill = (tpl: string) => tpl.replace(/\{scope\}/g, scope ?? '');
@@ -24,10 +34,12 @@ export function useScenario(scenario: Scenario, scope?: string) {
     scope && scenario.contextTemplate ? fill(scenario.contextTemplate) : undefined;
 
   const [conversationId] = useState(() => crypto.randomUUID());
-  const [entries, setEntries] = useState<Entry[]>(() => [
-    { role: 'ai', text: openingLine, audio: '' },
-  ]);
-  const [stage, setStage] = useState<Stage>('idle');
+  // Abertura falada: começa "digitando" e a fala aparece com a voz.
+  const waitsOpening = !!(scenario.speakOpening && openingLine);
+  const [entries, setEntries] = useState<Entry[]>(() =>
+    waitsOpening ? [] : [{ role: 'ai', text: openingLine, audio: '' }],
+  );
+  const [stage, setStage] = useState<Stage>(waitsOpening ? 'thinking' : 'idle');
   const [error, setError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(TURN_MS);
   const [timerEnabled, setTimerEnabled] = useState(false); // desligado por padrão
@@ -69,31 +81,35 @@ export function useScenario(scenario: Scenario, scope?: string) {
   // real). O texto é estático; só a leitura (áudio) vem do TTS.
   async function handleTimeout() {
     const line = TIMEOUT_LINES[Math.floor(Math.random() * TIMEOUT_LINES.length)];
-    setEntries((prev) => [...prev, { role: 'ai', text: line, audio: '' }]);
+    setStage('thinking');
     try {
       const { audio } = await speakText({ characterId: scenario.characterId, text: line });
-      fillLastAiAudio(audio);
-      new Audio(audio).play().catch(() => {});
+      await revealWithAudio(() => playRef.current(line, audio));
+      addAiEntry(line, audio);
     } catch {
-      /* sem áudio: fica só o texto na tela */
+      addAiEntry(line, ''); // sem áudio: fica só o texto na tela
     }
+    setStage('idle');
   }
 
   useEffect(() => () => clearTick(), []);
 
   // Abertura falada: lê a primeira fala em voz alta (TTS) ao entrar no cenário.
   useEffect(() => {
-    if (!scenario.speakOpening || !openingLine) return;
+    if (!waitsOpening) return;
     let cancelled = false;
     void (async () => {
+      let audio = '';
       try {
-        const { audio } = await speakText({ characterId: scenario.characterId, text: openingLine });
+        ({ audio } = await speakText({ characterId: scenario.characterId, text: openingLine }));
         if (cancelled) return;
-        fillLastAiAudio(audio);
-        new Audio(audio).play().catch(() => {});
+        await revealWithAudio(() => playRef.current(openingLine, audio));
       } catch {
         /* sem áudio: fica só o texto */
       }
+      if (cancelled) return;
+      addAiEntry(openingLine, audio);
+      setStage('idle');
     })();
     return () => {
       cancelled = true;
@@ -125,18 +141,17 @@ export function useScenario(scenario: Scenario, scope?: string) {
     });
   }
 
-  function fillLastAiAudio(audio: string) {
-    setEntries((prev) => {
-      const next = [...prev];
-      for (let i = next.length - 1; i >= 0; i--) {
-        const item = next[i];
-        if (item.role === 'ai') {
-          next[i] = { ...item, audio };
-          break;
-        }
-      }
-      return next;
-    });
+  function addAiEntry(text: string, audio: string) {
+    setEntries((prev) => [...prev, { role: 'ai', text, audio }]);
+  }
+
+  /** Fim do turno: espera a fala aparecer (ou mostra o texto que veio sem voz). */
+  async function finishTurn() {
+    await revealRef.current;
+    revealRef.current = null;
+    if (pendingReplyRef.current !== null) addAiEntry(pendingReplyRef.current, '');
+    pendingReplyRef.current = null;
+    setStage('idle');
   }
 
   function handleEvent(evt: ChatStreamEvent) {
@@ -147,14 +162,15 @@ export function useScenario(scenario: Scenario, scope?: string) {
         break;
       case 'reply':
         fillLastUserCorrections(evt.corrections);
-        setEntries((prev) => [...prev, { role: 'ai', text: evt.replyText, audio: '' }]);
-        setStage('tts');
+        pendingReplyRef.current = evt.replyText; // aparece quando a voz começar
         break;
-      case 'reply_audio':
-        fillLastAiAudio(evt.replyAudio);
-        new Audio(evt.replyAudio).play().catch(() => {});
-        setStage('idle');
+      case 'reply_audio': {
+        const text = pendingReplyRef.current ?? '';
+        const audio = evt.replyAudio;
+        pendingReplyRef.current = null;
+        revealRef.current = revealWithAudio(() => playRef.current(text, audio)).then(() => addAiEntry(text, audio));
         break;
+      }
       case 'error':
         setError(evt.error);
         break;
@@ -183,7 +199,7 @@ export function useScenario(scenario: Scenario, scope?: string) {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao enviar a mensagem.');
     } finally {
-      setStage('idle');
+      await finishTurn();
       startTurnTimer();
     }
   }
@@ -207,7 +223,7 @@ export function useScenario(scenario: Scenario, scope?: string) {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao enviar o áudio.');
     } finally {
-      setStage('idle');
+      await finishTurn();
       startTurnTimer();
     }
   }

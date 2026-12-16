@@ -1,20 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookmarkPlus, Check, Loader2, Volume2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useDragScroll } from '@/hooks/useDragScroll';
 import { addItem } from '@/features/flashcards/store';
 import { suggestItem } from '@/features/flashcards/api';
 import type { Correction, Entry, Stage } from '../types';
 import { TypingIndicator } from './TypingIndicator';
+import { playAudio } from '../revealWithAudio';
 
-export function MessageList({ entries, stage }: { entries: Entry[]; stage: Stage }) {
+export function MessageList({
+  entries,
+  stage,
+  onReplay = playAudio,
+  floating = false,
+  voiceOnly = false,
+}: {
+  entries: Entry[];
+  stage: Stage;
+  onReplay?: (text: string, audio: string) => unknown; // ex.: personagem 3D que fala
+  floating?: boolean; // balões soltos sobre a cena, que somem ao subir
+  voiceOnly?: boolean; // modo Só voz: nenhum texto da conversa aparece
+}) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useDragScroll(listRef, floating);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [entries, stage]);
 
+  if (voiceOnly) return <VoiceOnlyStatus entries={entries} stage={stage} onReplay={onReplay} />;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+    <div
+      ref={listRef}
+      className={cn(
+        'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4',
+        // o espaço no topo deixa a 1ª mensagem rolar até sair da área que some
+        floating &&
+          'cursor-grab pt-32 [mask-image:linear-gradient(to_bottom,transparent,black_8rem)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+      )}
+    >
+      {floating && <div className="mt-auto" />}
       {entries.length === 0 && stage === 'idle' && (
         <p className="mt-10 text-center text-sm text-muted-foreground">
           Escreva ou fale em inglês. Você recebe a resposta em áudio e as correções.
@@ -25,7 +52,7 @@ export function MessageList({ entries, stage }: { entries: Entry[]; stage: Stage
         e.role === 'user' ? (
           <UserBubble key={i} text={e.text} corrections={e.corrections} />
         ) : (
-          <AiBubble key={i} text={e.text} audio={e.audio} />
+          <AiBubble key={i} text={e.text} audio={e.audio} onReplay={onReplay} />
         ),
       )}
 
@@ -40,6 +67,38 @@ export function MessageList({ entries, stage }: { entries: Entry[]; stage: Stage
       {stage === 'thinking' && <TypingIndicator />}
 
       <div ref={bottomRef} />
+    </div>
+  );
+}
+
+/** Só voz: no lugar dos balões, só o que está acontecendo e o botão de ouvir de novo. */
+function VoiceOnlyStatus({
+  entries,
+  stage,
+  onReplay,
+}: {
+  entries: Entry[];
+  stage: Stage;
+  onReplay: (text: string, audio: string) => unknown;
+}) {
+  const last = [...entries].reverse().find((e) => e.role === 'ai' && e.audio);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-end gap-3 px-4 py-4">
+      {stage === 'stt' && (
+        <span className="flex items-center gap-2 rounded-full bg-card/90 px-3 py-1.5 text-sm text-muted-foreground shadow">
+          <Loader2 className="h-4 w-4 animate-spin" /> ouvindo você…
+        </span>
+      )}
+      {stage === 'thinking' && <TypingIndicator />}
+      {stage === 'idle' && last?.role === 'ai' && (
+        <button
+          type="button"
+          onClick={() => Promise.resolve(onReplay(last.text, last.audio)).catch(() => {})}
+          className="flex items-center gap-2 rounded-full bg-card/90 px-4 py-2 text-sm font-medium shadow hover:text-primary"
+        >
+          <Volume2 className="h-4 w-4" /> Ouvir de novo
+        </button>
+      )}
     </div>
   );
 }
@@ -120,14 +179,22 @@ function CorrectionList({ corrections }: { corrections: Correction[] }) {
   );
 }
 
-function AiBubble({ text, audio }: { text: string; audio: string }) {
+function AiBubble({
+  text,
+  audio,
+  onReplay,
+}: {
+  text: string;
+  audio: string;
+  onReplay: (text: string, audio: string) => unknown;
+}) {
   return (
     <div className="self-start max-w-[85%]">
       <div className="flex items-start gap-2 rounded-2xl rounded-bl-sm border bg-card px-4 py-2">
         <span>{text}</span>
         <button
           type="button"
-          onClick={() => new Audio(audio).play().catch(() => {})}
+          onClick={() => audio && Promise.resolve(onReplay(text, audio)).catch(() => {})}
           className="mt-1 shrink-0 text-muted-foreground hover:text-primary"
           aria-label="Ouvir de novo"
         >

@@ -7,11 +7,15 @@ export function ChatHeader({
   turns,
   correctGrammar,
   onToggleGrammar,
+  voiceOnly,
+  onToggleVoiceOnly,
 }: {
   character: Character;
   turns: { used: number; max: number } | null;
   correctGrammar: boolean;
   onToggleGrammar: () => void;
+  voiceOnly: boolean;
+  onToggleVoiceOnly: () => void;
 }) {
   return (
     <div className="mb-4 flex items-center justify-between gap-2">
@@ -30,7 +34,12 @@ export function ChatHeader({
             {turns.used}/{turns.max}
           </span>
         )}
-        <ChatSettings correctGrammar={correctGrammar} onToggleGrammar={onToggleGrammar} />
+        <ChatSettings
+          correctGrammar={correctGrammar}
+          onToggleGrammar={onToggleGrammar}
+          voiceOnly={voiceOnly}
+          onToggleVoiceOnly={onToggleVoiceOnly}
+        />
       </div>
     </div>
   );

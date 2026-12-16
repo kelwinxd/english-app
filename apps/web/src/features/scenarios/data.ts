@@ -1,5 +1,5 @@
 // "Treinar ocasiões": cenários de conversa guiada dentro do Conversar.
-// MVP: só a lanchonete está ativa. A garçonete (persona) vive no backend como
+// MVP: só a lanchonete está ativa. O personagem (persona) vive no backend como
 // personagem oculto (id abaixo). Imagens do cardápio vêm do Wikimedia Commons
 // (link direto) com emoji de fallback se a imagem falhar.
 
@@ -32,6 +32,7 @@ export type Scenario = {
   scopeTitle?: string; // título do passo de seleção
   openingTemplate?: string; // fala de abertura com {scope}
   contextTemplate?: string; // escopo enviado à IA com {scope}
+  avatar3D?: boolean; // personagem 3D que fala (features/avatar)
   speakOpening?: boolean; // lê a fala de abertura em voz alta (TTS)
   // Fundo específico por escopo (ex.: cada área de trabalho tem sua cena).
   // Cai no `background` padrão quando a área não estiver no mapa.
@@ -55,10 +56,12 @@ export const SCENARIOS: Scenario[] = [
     emoji: '🍔',
     available: true,
     characterId: 'diner-waitress',
-    characterName: 'Sofia',
-    avatar: 'https://i.pravatar.cc/150?img=45',
+    characterName: 'Leo',
+    avatar: '/avatars/leo-rosto.webp',
+    avatar3D: true,
+    speakOpening: true,
     place: "Sunny's Diner",
-    background: 'Waitress.jpg',
+    background: 'Miss Lorraine Diner interior, Pawtucket RI.jpg',
     openingLine: "Hi there! Welcome to Sunny's Diner. What can I get you today?",
     menu: [
       { en: 'Coffee', pt: 'café', price: '$3', emoji: '☕', file: 'A small cup of coffee.JPG' },

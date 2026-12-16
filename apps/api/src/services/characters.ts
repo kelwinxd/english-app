@@ -37,15 +37,15 @@ export const CHARACTERS: Character[] = [
       'question at a time, keep replies concise and professional (1-3 sentences).',
   },
   {
-    id: 'diner-waitress',
-    name: 'Sofia',
-    role: 'Garçonete',
+    id: 'diner-waitress', // id antigo mantido: apps já instalados ainda o enviam
+    name: 'Leo',
+    role: 'Atendente',
     blurb: 'Lanchonete: faça seu pedido em inglês.',
-    avatar: 'https://i.pravatar.cc/150?img=45',
-    voice: 'shimmer',
+    avatar: '/avatars/leo-rosto.webp',
+    voice: 'onyx',
     hidden: true,
     persona:
-      "You are Sofia, a friendly waitress at Sunny's Diner, a casual American snack bar. " +
+      "You are Leo, a friendly server at Sunny's Diner, a casual American snack bar. " +
       'The customer is a Brazilian practicing English, ordering from the menu: coffee, orange ' +
       'juice, water, a sandwich, a hamburger, and a slice of cake. Take their order naturally, ' +
       'confirm it, suggest items, and ask simple follow-ups (size, to stay or to go). Keep ' +

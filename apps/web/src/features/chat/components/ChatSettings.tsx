@@ -1,13 +1,18 @@
 import { useState } from 'react';
 import { Settings } from 'lucide-react';
 import { Switch } from './Switch';
+import { VoiceOnlySwitch } from './VoiceOnlySwitch';
 
 export function ChatSettings({
   correctGrammar,
   onToggleGrammar,
+  voiceOnly,
+  onToggleVoiceOnly,
 }: {
   correctGrammar: boolean;
   onToggleGrammar: () => void;
+  voiceOnly: boolean;
+  onToggleVoiceOnly: () => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -36,6 +41,8 @@ export function ChatSettings({
               </label>
               <Switch id="grammar-switch" checked={correctGrammar} onChange={onToggleGrammar} />
             </div>
+            <div className="my-2 h-px bg-border" />
+            <VoiceOnlySwitch id="voice-only-switch" checked={voiceOnly} onChange={onToggleVoiceOnly} />
           </div>
         </>
       )}

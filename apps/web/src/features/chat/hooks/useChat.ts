@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRecorder } from '@/hooks/useRecorder';
 import { fetchCharacters, sendMessageStream, sendMessageTextStream } from '../api/chatApi';
+import { playAudio, revealWithAudio } from '../revealWithAudio';
 import type { Character, ChatStreamEvent, CharactersResponse, Correction, Entry, Stage } from '../types';
 
 const GRAMMAR_KEY = 'englishapp:correctGrammar';
@@ -30,6 +31,9 @@ export function useChat() {
   const [correctGrammar, setCorrectGrammar] = useState<boolean>(readGrammarPref);
 
   const recorder = useRecorder();
+  // A resposta só aparece quando a voz começa; até lá fica o "digitando".
+  const pendingReplyRef = useRef<string | null>(null);
+  const revealRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     fetchCharacters()
@@ -64,19 +68,17 @@ export function useChat() {
     });
   }
 
-  // Anexa o áudio à última resposta da IA.
-  function fillLastAiAudio(audio: string) {
-    setEntries((prev) => {
-      const next = [...prev];
-      for (let i = next.length - 1; i >= 0; i--) {
-        const item = next[i];
-        if (item.role === 'ai') {
-          next[i] = { ...item, audio };
-          break;
-        }
-      }
-      return next;
-    });
+  function addAiEntry(text: string, audio: string) {
+    setEntries((prev) => [...prev, { role: 'ai', text, audio }]);
+  }
+
+  /** Fim do turno: espera a fala aparecer (ou mostra o texto que veio sem voz). */
+  async function finishTurn() {
+    await revealRef.current;
+    revealRef.current = null;
+    if (pendingReplyRef.current !== null) addAiEntry(pendingReplyRef.current, '');
+    pendingReplyRef.current = null;
+    setStage('idle');
   }
 
   function cancelRecording() {
@@ -93,14 +95,15 @@ export function useChat() {
         break;
       case 'reply':
         fillLastUserCorrections(evt.corrections);
-        setEntries((prev) => [...prev, { role: 'ai', text: evt.replyText, audio: '' }]);
-        setStage('tts');
+        pendingReplyRef.current = evt.replyText; // aparece quando a voz começar
         break;
-      case 'reply_audio':
-        fillLastAiAudio(evt.replyAudio);
-        new Audio(evt.replyAudio).play().catch(() => {});
-        setStage('idle');
+      case 'reply_audio': {
+        const text = pendingReplyRef.current ?? '';
+        const audio = evt.replyAudio;
+        pendingReplyRef.current = null;
+        revealRef.current = revealWithAudio(() => playAudio(text, audio)).then(() => addAiEntry(text, audio));
         break;
+      }
       case 'turns':
         setTurns({ used: evt.turnsUsed, max: evt.turnsMax });
         break;
@@ -123,7 +126,7 @@ export function useChat() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao enviar o áudio.');
     } finally {
-      setStage('idle');
+      await finishTurn();
     }
   }
 
@@ -141,7 +144,7 @@ export function useChat() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Falha ao enviar a mensagem.');
     } finally {
-      setStage('idle');
+      await finishTurn();
     }
   }
 

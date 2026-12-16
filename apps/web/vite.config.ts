@@ -8,6 +8,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // o three.js é grande e só serve ao personagem 3D: baixa quando ele aparece
+      workbox: { globIgnores: ['**/LeoStage-*.js'] },
       manifest: {
         name: 'Bikuda',
         short_name: 'Bikuda',

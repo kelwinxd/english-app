@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Settings } from 'lucide-react';
 import { Switch } from '@/features/chat/components/Switch';
+import { VoiceOnlySwitch } from '@/features/chat/components/VoiceOnlySwitch';
 
 /**
  * Menu "Configurações do chat" do cenário: agrupa o cronômetro e o corretor
@@ -11,11 +12,19 @@ export function ScenarioSettings({
   onToggleTimer,
   correctGrammar,
   onToggleGrammar,
+  avatar3D,
+  onToggleAvatar3D,
+  voiceOnly,
+  onToggleVoiceOnly,
 }: {
   timerEnabled: boolean;
   onToggleTimer: () => void;
   correctGrammar: boolean;
   onToggleGrammar: () => void;
+  avatar3D?: boolean;
+  onToggleAvatar3D?: () => void; // só em cenários com personagem 3D
+  voiceOnly: boolean;
+  onToggleVoiceOnly: () => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -57,6 +66,24 @@ export function ScenarioSettings({
               </label>
               <Switch id="scenario-grammar" checked={correctGrammar} onChange={onToggleGrammar} />
             </div>
+
+            <div className="my-2 h-px bg-border" />
+            <VoiceOnlySwitch id="scenario-voice-only" checked={voiceOnly} onChange={onToggleVoiceOnly} />
+
+            {onToggleAvatar3D && (
+              <>
+                <div className="my-2 h-px bg-border" />
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="scenario-3d" className="cursor-pointer text-sm">
+                    Personagem 3D
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {avatar3D ? 'Desligue se o celular travar' : 'Mostrando a foto'}
+                    </span>
+                  </label>
+                  <Switch id="scenario-3d" checked={!!avatar3D} onChange={onToggleAvatar3D} />
+                </div>
+              </>
+            )}
           </div>
         </>
       )}
