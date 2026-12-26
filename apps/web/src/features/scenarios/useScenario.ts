@@ -19,7 +19,21 @@ const TIMEOUT_LINES = [
 type PlayVoice = (text: string, audio: string) => Promise<unknown>;
 
 /** `play` permite que outro componente fale (ex.: o personagem 3D move a boca). */
-export function useScenario(scenario: Scenario, scope?: string, play: PlayVoice = playAudio) {
+type MissionEvent = Extract<ChatStreamEvent, { type: 'mission' }>;
+
+export function useScenario(
+  scenario: Scenario,
+  scope?: string,
+  play: PlayVoice = playAudio,
+  onMission?: (evt: MissionEvent) => void,
+  autoStart = true, // false: a conversa só começa quando alguém chamar restart()
+) {
+  const onMissionRef = useRef(onMission);
+  onMissionRef.current = onMission;
+  // Missão em andamento: o servidor injeta o objetivo no personagem.
+  const missionRunRef = useRef<string | undefined>(undefined);
+  // Cada conversa nova invalida a abertura falada da anterior.
+  const generationRef = useRef(0);
   const playRef = useRef(play);
   playRef.current = play;
   // A resposta só aparece quando a voz começa; até lá fica o "digitando".
@@ -33,19 +47,20 @@ export function useScenario(scenario: Scenario, scope?: string, play: PlayVoice 
   const extraContext =
     scope && scenario.contextTemplate ? fill(scenario.contextTemplate) : undefined;
 
-  const [conversationId] = useState(() => crypto.randomUUID());
+  const [conversationId, setConversationId] = useState<string>(() => crypto.randomUUID());
+  const conversationIdRef = useRef<string>(conversationId);
   // Abertura falada: começa "digitando" e a fala aparece com a voz.
   const waitsOpening = !!(scenario.speakOpening && openingLine);
   const [entries, setEntries] = useState<Entry[]>(() =>
-    waitsOpening ? [] : [{ role: 'ai', text: openingLine, audio: '' }],
+    waitsOpening || !autoStart ? [] : [{ role: 'ai', text: openingLine, audio: '' }],
   );
-  const [stage, setStage] = useState<Stage>(waitsOpening ? 'thinking' : 'idle');
+  const [stage, setStage] = useState<Stage>(waitsOpening && autoStart ? 'thinking' : 'idle');
   const [error, setError] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(TURN_MS);
   const [timerEnabled, setTimerEnabled] = useState(false); // desligado por padrão
   const [correctGrammar, setCorrectGrammar] = useState(true); // corretor ligado por padrão
 
-  const recorder = useRecorder();
+  const recorder = useRecorder(() => void stopAndSend());
   const tickRef = useRef<number | null>(null);
   const timerEnabledRef = useRef(timerEnabled);
   timerEnabledRef.current = timerEnabled;
@@ -94,28 +109,48 @@ export function useScenario(scenario: Scenario, scope?: string, play: PlayVoice 
 
   useEffect(() => () => clearTick(), []);
 
-  // Abertura falada: lê a primeira fala em voz alta (TTS) ao entrar no cenário.
+  // Abertura falada: lê a primeira fala em voz alta (TTS).
+  async function speakOpening(generation: number, line = openingLine) {
+    let audio = '';
+    try {
+      ({ audio } = await speakText({ characterId: scenario.characterId, text: line }));
+      if (generation !== generationRef.current) return;
+      await revealWithAudio(() => playRef.current(line, audio));
+    } catch {
+      /* sem áudio: fica só o texto */
+    }
+    if (generation !== generationRef.current) return;
+    addAiEntry(line, audio);
+    setStage('idle');
+  }
+
+  // Ao entrar no cenário.
   useEffect(() => {
-    if (!waitsOpening) return;
-    let cancelled = false;
-    void (async () => {
-      let audio = '';
-      try {
-        ({ audio } = await speakText({ characterId: scenario.characterId, text: openingLine }));
-        if (cancelled) return;
-        await revealWithAudio(() => playRef.current(openingLine, audio));
-      } catch {
-        /* sem áudio: fica só o texto */
-      }
-      if (cancelled) return;
-      addAiEntry(openingLine, audio);
-      setStage('idle');
-    })();
+    if (waitsOpening && autoStart) void speakOpening(generationRef.current);
     return () => {
-      cancelled = true;
+      generationRef.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Recomeça a cena numa conversa nova (ex.: ao começar uma missão). */
+  function restart(newConversationId: string, missionRunId?: string, opening = openingLine) {
+    generationRef.current += 1;
+    clearTick();
+    conversationIdRef.current = newConversationId;
+    setConversationId(newConversationId);
+    missionRunRef.current = missionRunId;
+    pendingReplyRef.current = null;
+    setError(null);
+    if (waitsOpening) {
+      setEntries([]);
+      setStage('thinking');
+      void speakOpening(generationRef.current, opening);
+    } else {
+      setEntries([{ role: 'ai', text: opening, audio: '' }]);
+      setStage('idle');
+    }
+  }
 
   // Liga/desliga a contagem quando o jogador alterna o cronômetro.
   useEffect(() => {
@@ -175,6 +210,10 @@ export function useScenario(scenario: Scenario, scope?: string, play: PlayVoice 
         setError(evt.error);
         break;
       case 'turns':
+      case 'speech': // só em chamada (sendLiveTurn)
+        break;
+      case 'mission':
+        onMissionRef.current?.(evt);
         break;
     }
   }
@@ -189,10 +228,11 @@ export function useScenario(scenario: Scenario, scope?: string, play: PlayVoice 
       await sendMessageTextStream(
         {
           text: trimmed,
-          conversationId,
+          conversationId: conversationIdRef.current,
           characterId: scenario.characterId,
           correctGrammar,
           scenarioContext: extraContext,
+          missionRunId: missionRunRef.current,
         },
         handleEvent,
       );
@@ -213,10 +253,11 @@ export function useScenario(scenario: Scenario, scope?: string, play: PlayVoice 
       await sendMessageStream(
         {
           audio: blob,
-          conversationId,
+          conversationId: conversationIdRef.current,
           characterId: scenario.characterId,
           correctGrammar,
           scenarioContext: extraContext,
+          missionRunId: missionRunRef.current,
         },
         handleEvent,
       );
@@ -226,6 +267,39 @@ export function useScenario(scenario: Scenario, scope?: string, play: PlayVoice 
       await finishTurn();
       startTurnTimer();
     }
+  }
+
+  /**
+   * Uma fala da chamada. Quem chama toca a voz (eventos `speech`); aqui a troca
+   * entra no histórico, para a conversa e as correções aparecerem ao desligar.
+   */
+  async function sendLiveTurn(audio: Blob, interrupted: boolean, onEvent: (evt: ChatStreamEvent) => void) {
+    clearTick();
+    const generation = generationRef.current;
+    await sendMessageStream(
+      {
+        audio,
+        live: true,
+        interrupted,
+        conversationId: conversationIdRef.current,
+        characterId: scenario.characterId,
+        correctGrammar,
+        scenarioContext: extraContext,
+        missionRunId: missionRunRef.current,
+      },
+      (evt) => {
+        if (generation !== generationRef.current) return;
+        if (evt.type === 'user') {
+          setEntries((prev) => [...prev, { role: 'user', text: evt.userText, corrections: [] }]);
+        } else if (evt.type === 'reply') {
+          fillLastUserCorrections(evt.corrections);
+          addAiEntry(evt.replyText, '');
+        } else if (evt.type === 'mission') {
+          onMissionRef.current?.(evt);
+        }
+        onEvent(evt);
+      },
+    );
   }
 
   return {
@@ -246,5 +320,13 @@ export function useScenario(scenario: Scenario, scope?: string, play: PlayVoice 
     stopAndSend,
     cancelRecording: recorder.cancel,
     sendText,
+    sendLiveTurn,
+    setStage,
+    holdTimer: clearTick,
+    conversationId,
+    restart,
+    setMissionRun: (runId: string | undefined) => {
+      missionRunRef.current = runId;
+    },
   };
 }

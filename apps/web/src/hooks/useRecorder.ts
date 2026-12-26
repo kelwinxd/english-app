@@ -4,7 +4,13 @@ const MAX_MS = 60_000; // limite de 60s por gravação (armadilha nº 1 do escop
 
 type RecorderState = 'idle' | 'recording' | 'stopped';
 
-export function useRecorder() {
+// O Safari (iPhone) antigo não grava webm; usa mp4.
+const MIME_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+
+/** `onLimit` roda quando a gravação chega ao limite; use para enviar o áudio. */
+export function useRecorder(onLimit?: () => void) {
+  const onLimitRef = useRef(onLimit);
+  onLimitRef.current = onLimit;
   const [state, setState] = useState<RecorderState>('idle');
   const [error, setError] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
@@ -26,10 +32,8 @@ export function useRecorder() {
     setError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : 'audio/webm';
-      const recorder = new MediaRecorder(stream, { mimeType: mime });
+      const mime = MIME_TYPES.find((m) => MediaRecorder.isTypeSupported(m));
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       chunksRef.current = [];
 
       recorder.ondataavailable = (e) => {
@@ -37,7 +41,9 @@ export function useRecorder() {
       };
       recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        const blob = new Blob(chunksRef.current, {
+          type: (recorder.mimeType || mime || 'audio/webm').split(';')[0],
+        });
         resolveRef.current?.(blob);
         resolveRef.current = null;
       };
@@ -47,7 +53,10 @@ export function useRecorder() {
       setState('recording');
       setSeconds(0);
       timerRef.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
-      autoStopRef.current = window.setTimeout(() => stopInternal(), MAX_MS);
+      autoStopRef.current = window.setTimeout(() => {
+        if (onLimitRef.current) onLimitRef.current();
+        else stopInternal();
+      }, MAX_MS);
     } catch {
       setError('Não foi possível acessar o microfone. Verifique a permissão.');
     }

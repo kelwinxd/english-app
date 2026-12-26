@@ -1,20 +1,47 @@
-import type { ChatMessage } from '../services/chat.js';
+import type { ChatMessage, Correction } from '../services/chat.js';
+import type { MissionEvaluation, MissionProgress } from '../services/missions.js';
 
 // ---------------------------------------------------------------------------
 // Portas de persistência (interfaces). As rotas e services dependem SÓ destas
-// interfaces — nunca de um banco concreto. Hoje os adapters são em memória;
-// quando entrar Postgres/Prisma, basta criar adapters que implementem estas
-// mesmas interfaces e trocá-los no composition root (./index.ts). Nenhuma rota
-// muda. É isto que deixa o banco desacoplado e substituível.
+// interfaces — nunca de um banco concreto. Há dois conjuntos de adapters, em
+// memória e em Postgres (Prisma); quem escolhe é o composition root (./index.ts).
 // ---------------------------------------------------------------------------
 
 /** Estado de uma conversa do chat (contador de trocas + histórico). */
 export type ConversationState = { turns: number; history: ChatMessage[] };
 
+/** Uma troca: a fala do usuário, as correções dela e a resposta. */
+export type ChatTurn = {
+  characterId: string;
+  userText: string;
+  replyText: string;
+  corrections: Correction[];
+};
+
 /** Repositório de conversas do chat. */
 export interface ConversationStore {
   get(id: string): Promise<ConversationState | null>;
-  save(id: string, state: ConversationState): Promise<void>;
+  /** Acrescenta uma troca (criando a conversa, se for a primeira) e devolve quantas já são. */
+  addTurn(id: string, turn: ChatTurn): Promise<number>;
+}
+
+/** Uma tentativa de missão (tabela `mission_run`). */
+export type MissionRun = {
+  id: string;
+  missionId: string;
+  conversationId: string;
+  startTurns: number; // trocas da conversa quando a missão começou
+  progress: MissionProgress;
+  startedAt: string;
+  endedAt?: string;
+  outcome?: 'completed' | 'abandoned' | 'failed';
+  evaluation?: MissionEvaluation;
+};
+
+/** Repositório de tentativas de missão. */
+export interface MissionRunStore {
+  get(id: string): Promise<MissionRun | null>;
+  save(run: MissionRun): Promise<void>;
 }
 
 /**
@@ -24,4 +51,5 @@ export interface ConversationStore {
  */
 export interface Persistence {
   conversations: ConversationStore;
+  missionRuns: MissionRunStore;
 }

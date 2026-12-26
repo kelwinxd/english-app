@@ -29,6 +29,15 @@ export function MessageList({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [entries, stage]);
 
+  // Se a área encolher (ex.: painel da missão), a última fala continua à vista.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [voiceOnly]);
+
   if (voiceOnly) return <VoiceOnlyStatus entries={entries} stage={stage} onReplay={onReplay} />;
 
   return (

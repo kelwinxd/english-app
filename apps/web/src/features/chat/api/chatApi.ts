@@ -17,10 +17,13 @@ export function fetchCharacters(): Promise<CharactersResponse> {
 export function sendMessageStream(
   params: {
     audio: Blob;
+    live?: boolean; // chamada: a voz volta frase por frase
+    interrupted?: boolean; // falou por cima do personagem
     conversationId: string;
     characterId: string;
     correctGrammar: boolean;
     scenarioContext?: string;
+    missionRunId?: string;
   },
   onEvent: (event: ChatStreamEvent) => void,
 ): Promise<void> {
@@ -29,7 +32,10 @@ export function sendMessageStream(
   form.append('conversationId', params.conversationId);
   form.append('characterId', params.characterId);
   form.append('correctGrammar', String(params.correctGrammar));
+  if (params.live) form.append('live', 'true');
+  if (params.interrupted) form.append('interrupted', 'true');
   if (params.scenarioContext) form.append('scenarioContext', params.scenarioContext);
+  if (params.missionRunId) form.append('missionRunId', params.missionRunId);
   return apiPostFormStream<ChatStreamEvent>('/chat/message', form, onEvent);
 }
 
@@ -41,6 +47,7 @@ export function sendMessageTextStream(
     characterId: string;
     correctGrammar: boolean;
     scenarioContext?: string;
+    missionRunId?: string;
   },
   onEvent: (event: ChatStreamEvent) => void,
 ): Promise<void> {

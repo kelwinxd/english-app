@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { readAvatar3D, saveAvatar3D, TalkingLeo, useSpeech } from '@/features/avatar';
+import { CallButton, CallControls, CallTimer, useCall } from '@/features/call';
 import { Avatar } from '@/features/chat/components/Avatar';
 import { MessageList } from '@/features/chat/components/MessageList';
 import { RecorderControls } from '@/features/chat/components/RecorderControls';
 import { useVoiceOnly } from '@/features/chat/useVoiceOnly';
+import { MissionMenu, MissionObjective, MissionResultCard, MissionSteps, ModeBar, ModePicker, useMission, type TalkMode } from '@/features/missions';
 import { useScenario } from '../useScenario';
 import { ScenarioSettings } from './ScenarioSettings';
 import { MenuStrip } from './MenuStrip';
@@ -31,7 +33,43 @@ export function ScenarioChat({
     [speak],
   );
   const play = scenario.avatar3D ? speakAsCharacter : undefined;
-  const s = useScenario(scenario, scope, play);
+  // Os eventos de missão chegam pelo chat; o hook da missão vem logo abaixo.
+  const missionEventRef = useRef<ReturnType<typeof useMission>['onMissionEvent']>();
+  const [choosingMode, setChoosingMode] = useState(!!scenario.hasMissions);
+  const s = useScenario(scenario, scope, play, (evt) => missionEventRef.current?.(evt), !scenario.hasMissions);
+  const mission = useMission(scenario.id, s, stop);
+  missionEventRef.current = mission.onMissionEvent;
+
+  const call = useCall(scenario.characterId, s, speech);
+  const inCall = call.status !== 'off';
+  // Chat ou chamada: escolhido na entrada, ao ligar e ao desligar. As próximas
+  // missões começam do mesmo jeito.
+  const [talkMode, setTalkMode] = useState<TalkMode>('chat');
+
+  function startCall(greet: boolean) {
+    s.holdTimer();
+    void call.start({ greet });
+  }
+
+  // Missão terminou no meio da chamada: desliga para mostrar o resultado.
+  useEffect(() => {
+    if (mission.ending) call.hangUp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mission.ending]);
+
+  function startFree() {
+    setChoosingMode(false);
+    s.restart(crypto.randomUUID());
+    if (talkMode === 'call') startCall(false);
+  }
+
+  async function startMission(m: Parameters<typeof mission.start>[0]) {
+    const fromPicker = choosingMode;
+    setChoosingMode(false);
+    const ok = await mission.start(m);
+    if (ok && talkMode === 'call') startCall(false);
+    if (!ok && fromPicker) setChoosingMode(true); // ainda não há conversa: volta à pergunta
+  }
 
   // O navegador só libera o som a partir de um toque: aproveita o que abriu a
   // tela e, se não bastar, os próximos.
@@ -93,15 +131,21 @@ export function ScenarioChat({
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <Avatar src={scenario.avatar} name={scenario.characterName} size={38} className="ring-2 ring-white/70" />
-          <div className="min-w-0 flex-1 text-white drop-shadow">
-            <p className="truncate text-sm font-semibold">{scenario.characterName}</p>
-            <p className="truncate text-xs text-white/80">
-              {scenario.label} · {scenario.place}
-            </p>
-          </div>
+          {mission.active ? (
+            <MissionObjective mission={mission.active.mission} />
+          ) : (
+            <>
+              <Avatar src={scenario.avatar} name={scenario.characterName} size={38} className="ring-2 ring-white/70" />
+              <div className="min-w-0 flex-1 text-white drop-shadow">
+                <p className="truncate text-sm font-semibold">{scenario.characterName}</p>
+                <p className="truncate text-xs text-white/80">
+                  {scenario.label} · {scenario.place}
+                </p>
+              </div>
+            </>
+          )}
           {/* Contagem só aparece quando o cronômetro está ligado */}
-          {s.timerEnabled && (
+          {s.timerEnabled && !inCall && (
             <div className="flex items-center gap-1.5 rounded-full bg-black/30 px-2.5 py-1 text-xs font-medium text-white backdrop-blur">
               <Clock className="h-3.5 w-3.5" />
               <span className={cn('tabular-nums', s.secondsLeft <= 5 && 'text-red-300')}>
@@ -109,6 +153,17 @@ export function ScenarioChat({
               </span>
             </div>
           )}
+          {inCall && <CallTimer call={call} />}
+          {scenario.hasCall && !inCall && (
+            <CallButton
+              onClick={() => {
+                setTalkMode('call');
+                startCall(true);
+              }}
+              disabled={s.busy || s.isRecording || mission.ending}
+            />
+          )}
+          {!inCall && (
           <ScenarioSettings
             timerEnabled={s.timerEnabled}
             onToggleTimer={s.toggleTimer}
@@ -119,9 +174,13 @@ export function ScenarioChat({
             voiceOnly={voiceOnly}
             onToggleVoiceOnly={toggleVoiceOnly}
           />
+          )}
         </div>
 
         {/* Mensagens sobre a cena */}
+        {inCall ? (
+          <div className="flex-1" /> // na chamada não há texto: só o personagem e o cardápio
+        ) : (
         <MessageList
           entries={s.entries}
           stage={s.stage}
@@ -129,12 +188,13 @@ export function ScenarioChat({
           floating={scenario.avatar3D}
           voiceOnly={voiceOnly}
         />
+        )}
 
         {/* Alimentos — colados ao chat, parte da cena (só quando há cardápio) */}
         {scenario.menu.length > 0 && <MenuStrip items={scenario.menu} />}
 
         {/* Barra do cronômetro (só quando ligado) */}
-        {s.timerEnabled && (
+        {s.timerEnabled && !inCall && (
           <div className="h-1 w-full shrink-0 bg-white/20">
             <div
               className={cn('h-full', s.timePct > 25 ? 'bg-primary' : 'bg-destructive')}
@@ -145,12 +205,35 @@ export function ScenarioChat({
 
         {/* Entrada (fundo sólido para legibilidade) */}
         <div className="shrink-0 border-t bg-background px-3 py-2">
-          {s.error && <p className="mb-2 text-sm text-destructive">{s.error}</p>}
+          {mission.active && <MissionSteps checks={mission.active.checks} />}
+          {!inCall && (mission.missions.length > 0 || mission.active) && (
+            <ModeBar
+              active={mission.active}
+              ending={mission.ending}
+              busy={s.busy || s.isRecording}
+              onFree={mission.abandon}
+              onMission={mission.openMenu}
+              onEnd={mission.end}
+            />
+          )}
+          {(call.error ?? s.error ?? mission.error) && (
+            <p className="mb-2 text-sm text-destructive">{call.error ?? s.error ?? mission.error}</p>
+          )}
+          {inCall ? (
+            <CallControls
+              call={call}
+              name={scenario.characterName}
+              onHangUp={() => {
+                setTalkMode('chat');
+                call.hangUp();
+              }}
+            />
+          ) : (
           <RecorderControls
             limitReached={false}
             isRecording={s.isRecording}
             seconds={s.recordSeconds}
-            busy={s.busy}
+            busy={s.busy || mission.ending}
             hint={s.recorderError}
             onStart={() => {
               stop(); // não grava a voz do personagem junto
@@ -161,8 +244,41 @@ export function ScenarioChat({
             onSend={s.sendText}
             voiceOnly={voiceOnly}
           />
+          )}
         </div>
       </div>
+
+      {choosingMode && !mission.menuOpen && (
+        <ModePicker
+          place={`${scenario.label} · ${scenario.place}`}
+          error={mission.error}
+          onFree={startFree}
+          talkMode={talkMode}
+          onTalkMode={scenario.hasCall ? setTalkMode : undefined}
+          onMission={mission.openMenu}
+          onExit={onExit}
+        />
+      )}
+      {mission.menuOpen && (
+        <MissionMenu
+          place={scenario.place}
+          missions={mission.missions}
+          completed={mission.progress}
+          onStart={startMission}
+          onClose={mission.closeMenu}
+        />
+      )}
+      {mission.result && (
+        <MissionResultCard
+          result={mission.result}
+          onRetry={() => void startMission(mission.result!.mission)}
+          onNewMission={mission.openMenu}
+          onFree={() => {
+            setTalkMode('chat');
+            mission.closeResult();
+          }}
+        />
+      )}
     </div>
   );
 }

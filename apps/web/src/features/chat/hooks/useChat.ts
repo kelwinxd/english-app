@@ -30,7 +30,7 @@ export function useChat() {
   const [turns, setTurns] = useState<{ used: number; max: number } | null>(null);
   const [correctGrammar, setCorrectGrammar] = useState<boolean>(readGrammarPref);
 
-  const recorder = useRecorder();
+  const recorder = useRecorder(() => void stopAndSend());
   // A resposta só aparece quando a voz começa; até lá fica o "digitando".
   const pendingReplyRef = useRef<string | null>(null);
   const revealRef = useRef<Promise<void> | null>(null);

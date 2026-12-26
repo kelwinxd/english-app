@@ -2,7 +2,7 @@
 // quando o banco subir, só a camada de store muda — tipos e UI permanecem.
 
 export type ItemType = 'word' | 'phrase' | 'grammar';
-export type Source = 'manual' | 'chat_correction' | 'game_pick' | 'lesson_pick';
+export type Source = 'manual' | 'chat_correction' | 'game_pick' | 'lesson_pick' | 'mission';
 
 export const ITEM_TYPE_LABEL: Record<ItemType, string> = {
   word: 'Palavra',
@@ -15,6 +15,7 @@ export const SOURCE_LABEL: Record<Source, string> = {
   chat_correction: 'Correção no chat',
   game_pick: 'Jogo',
   lesson_pick: 'Lição',
+  mission: 'Missão',
 };
 
 export type SrsItem = {

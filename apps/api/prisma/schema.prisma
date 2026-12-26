@@ -1,39 +1,22 @@
 // Schema do Prisma — ver ordem de criação em PLANEJAMENTO.md (seção 5).
 //
-// Fase 0: apenas datasource + generator + um model trivial (AppSetting) para
-//         validar a primeira migration.
-// Fase 1: tabelas do better-auth (user/session/account/verification) + Profile.
+// Em uso: conversas do chat e tentativas de missão (persistence/prisma).
+// Fase 1: tabelas de login + Profile.
 // Fase 3+: grammar_topic, grammar_lesson, grammar_question, user_topic_progress,
-//          user_error, game_run, character, conversation, message, correction.
+//          user_error, game_run, character. A busca de gramática vai precisar das
+//          extensões unaccent e pg_trgm.
+//
+// Toda tabela nova precisa de ENABLE ROW LEVEL SECURITY na migration: no
+// Supabase, tabela sem RLS em `public` pode ser lida pela API pública dele.
 
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["postgresqlExtensions"]
+  provider = "prisma-client-js"
 }
 
 datasource db {
-  provider   = "postgresql"
-  url        = env("DATABASE_URL")
-  extensions = [unaccent, pg_trgm]
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
-
-/// Chave-valor simples só para firmar a primeira migration da Fase 0.
-/// Pode ser removida quando os models reais entrarem.
-model AppSetting {
-  key       String   @id
-  value     String
-  updatedAt DateTime @updatedAt
-
-  @@map("app_setting")
-}
-
-// ---------------------------------------------------------------------------
-// Chat — espelha o que hoje vive em memória (persistence/types.ts:
-// ConversationState = { turns, history: ChatMessage[] } e Correction[]).
-// Modelado e pronto para migrar; ainda NÃO está em uso (o adapter em memória
-// continua ativo até existir um PrismaConversationStore selecionado no
-// composition root persistence/index.ts).
-// ---------------------------------------------------------------------------
 
 /// Papel de quem enviou a mensagem (bate com ChatMessage.role).
 enum MessageRole {
@@ -61,6 +44,7 @@ model Conversation {
 model Message {
   id             String      @id @default(uuid())
   conversationId String      @map("conversation_id")
+  position       Int // ordem na conversa: 0, 1, 2…
   role           MessageRole
   content        String      @db.Text
   createdAt      DateTime    @default(now()) @map("created_at")
@@ -68,7 +52,7 @@ model Message {
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   corrections  Correction[]
 
-  @@index([conversationId, createdAt])
+  @@unique([conversationId, position])
   @@map("message")
 }
 
@@ -86,4 +70,29 @@ model Correction {
 
   @@index([messageId])
   @@map("correction")
+}
+
+enum MissionOutcome {
+  completed
+  abandoned
+  failed
+
+  @@map("mission_outcome")
+}
+
+/// Uma tentativa de missão (bate com MissionRun). Começa antes da primeira fala,
+/// quando a conversa ainda não existe no banco: por isso não há chave estrangeira.
+model MissionRun {
+  id             String          @id
+  missionId      String          @map("mission_id")
+  conversationId String          @map("conversation_id")
+  startTurns     Int             @map("start_turns")
+  progress       Json
+  outcome        MissionOutcome?
+  evaluation     Json?
+  startedAt      DateTime        @map("started_at")
+  endedAt        DateTime?       @map("ended_at")
+
+  @@index([conversationId])
+  @@map("mission_run")
 }

@@ -32,6 +32,8 @@ export type Scenario = {
   scopeTitle?: string; // título do passo de seleção
   openingTemplate?: string; // fala de abertura com {scope}
   contextTemplate?: string; // escopo enviado à IA com {scope}
+  hasMissions?: boolean; // pergunta o modo (livre ou missão) ao entrar
+  hasCall?: boolean; // tem o botão Ligar (conversa ao vivo)
   avatar3D?: boolean; // personagem 3D que fala (features/avatar)
   speakOpening?: boolean; // lê a fala de abertura em voz alta (TTS)
   // Fundo específico por escopo (ex.: cada área de trabalho tem sua cena).
@@ -59,6 +61,8 @@ export const SCENARIOS: Scenario[] = [
     characterName: 'Leo',
     avatar: '/avatars/leo-rosto.webp',
     avatar3D: true,
+    hasMissions: true,
+    hasCall: true,
     speakOpening: true,
     place: "Sunny's Diner",
     background: 'Miss Lorraine Diner interior, Pawtucket RI.jpg',

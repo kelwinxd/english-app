@@ -33,3 +33,6 @@ apps/web/dev-dist/
 # artefatos compilados do config do vite (não versionar)
 apps/web/vite.config.js
 apps/web/vite.config.d.ts
+
+# Python (scripts do Blender)
+__pycache__/

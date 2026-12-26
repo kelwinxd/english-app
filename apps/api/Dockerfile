@@ -24,4 +24,6 @@ RUN npm run build
 ENV NODE_ENV=production
 EXPOSE 3333
 
-CMD ["node", "dist/index.js"]
+# Com banco configurado, aplica as migrations pendentes antes de subir. Se
+# falharem, o container não sobe e a versão anterior continua no ar.
+CMD ["sh", "-c", "if [ -n \"$DATABASE_URL\" ]; then npx prisma migrate deploy || exit 1; fi; exec node dist/index.js"]

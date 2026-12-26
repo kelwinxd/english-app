@@ -6,13 +6,11 @@ Monorepo npm workspaces: `apps/api` (back), `apps/web` (front), `apps/worker`.
 
 - **Front (apps/web):** Vercel. Persistência 100% no `localStorage` (flashcards/SRS,
   progresso). Nada disso depende do back.
-- **Back (apps/api):** Express. O único estado de servidor é o **histórico de
-  conversas do chat**, hoje **em memória** (some ao reiniciar). Acesso a dados
-  isolado atrás de interfaces em `apps/api/src/persistence` — trocar por banco
-  depois não toca nas rotas.
-- **Banco:** nenhum ainda. O `schema.prisma` existe (datasource Postgres), mas
-  não há tabelas reais nem `DATABASE_URL` em uso. A API sobe sem banco (o import
-  do Prisma é preguiçoso e só ocorre em `GET /health/db`).
+- **Back (apps/api):** Express. O estado de servidor são as **conversas do chat** e
+  as **tentativas de missão**, atrás das interfaces de `apps/api/src/persistence`:
+  com `DATABASE_URL` vão para o Postgres; sem ela ficam **em memória** (somem ao
+  reiniciar).
+- **Banco:** Postgres do Supabase, só como banco (a API acessa via Prisma).
 
 ## Railway — publicar a API (`apps/api`)
 
@@ -45,25 +43,34 @@ workspace), então instala/builda isolado na subpasta sem problema.
 | `OPENAI_API_KEY` | sim         | Sem ela, as rotas de chat/TTS/sugestão respondem 503.             |
 | `CHAT_MAX_TURNS` | não         | Teto de trocas por conversa (default 20).                         |
 | `NODE_ENV`       | recomendado | `production`.                                                     |
-| `DATABASE_URL`   | ainda não   | Só quando o banco entrar (ver abaixo).                            |
+| `DATABASE_URL`   | recomendado | Postgres do Supabase (ver abaixo). Sem ela, tudo fica em memória.  |
 
 ### Front (Vercel) apontando para a API
 
 No projeto da Vercel, setar `VITE_API_URL` para a URL pública da API na Railway
 (ex.: `https://englishapp-api.up.railway.app`) e redeploy.
 
-## Quando o banco entrar (futuro)
+## Banco (Supabase)
 
-A arquitetura já está pronta para isso — passos:
+1. Crie o projeto no Supabase, na região mais próxima da do serviço no Railway.
+2. Em **Connect**, copie a string do **Session pooler** (porta `5432`). A conexão
+   direta usa só IPv6, e a do *Transaction pooler* (`6543`) não serve para as
+   migrations.
+3. Troque `[YOUR-PASSWORD]` pela senha do banco. Se ela tiver símbolos (`@`, `#`,
+   `/`…), use a versão codificada para URL (`@` vira `%40`).
+4. Acrescente `?connection_limit=5` ao final e salve como `DATABASE_URL` no Railway.
 
-1. Provisionar Postgres (Railway Postgres, Neon, Supabase…) e setar `DATABASE_URL`.
-2. Modelar as tabelas no `apps/api/prisma/schema.prisma` (ex.: `conversation`,
-   `message`) e gerar a migration local: `npm run prisma:migrate -w @englishapp/api`.
-3. Aplicar no deploy: adicionar `prisma migrate deploy` como Release Command na
-   Railway (ou ao start).
-4. Criar os adapters de banco (ex.: `PrismaConversationStore` implementando
-   `ConversationStore`) em `apps/api/src/persistence/` e selecioná-los no
-   composition root `apps/api/src/persistence/index.ts` quando `DATABASE_URL`
-   existir. **Nenhuma rota muda** — todas dependem só das interfaces.
-5. Migrar, quando quiser, o que hoje é `localStorage` no front (SRS/progresso)
-   para endpoints que usem esses mesmos repositórios.
+As migrations rodam sozinhas quando o container sobe (`CMD` do Dockerfile). Se
+falharem, ele não sobe e a versão anterior continua no ar. Para conferir a conexão:
+`GET /health/db`.
+
+**Tabela nova:** gere a migration com `npm run prisma:migrate -w @englishapp/api`
+(com `DATABASE_URL` apontando para um banco **local**, nunca o de produção) e inclua
+nela `ALTER TABLE "..." ENABLE ROW LEVEL SECURITY;`. Sem isso, a API pública do
+Supabase pode expor a tabela.
+
+O plano grátis do Supabase pausa o projeto após cerca de uma semana sem uso; é só
+reativar no painel.
+
+Próximo passo natural: levar para o banco o que hoje está no `localStorage` (SRS e
+progresso), o que depende de ter login.

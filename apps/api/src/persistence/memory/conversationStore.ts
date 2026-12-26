@@ -1,10 +1,6 @@
-import type { ConversationState, ConversationStore } from '../types.js';
+import type { ChatTurn, ConversationState, ConversationStore } from '../types.js';
 
-/**
- * Adapter em memória do repositório de conversas. Protótipo: o estado vive no
- * processo e some ao reiniciar. A interface é assíncrona de propósito, para que
- * um adapter de banco (Prisma) entre no lugar sem mudar quem consome.
- */
+/** Adapter em memória das conversas (some ao reiniciar a API). */
 export class MemoryConversationStore implements ConversationStore {
   private readonly rows = new Map<string, ConversationState>();
 
@@ -12,7 +8,16 @@ export class MemoryConversationStore implements ConversationStore {
     return this.rows.get(id) ?? null;
   }
 
-  async save(id: string, state: ConversationState): Promise<void> {
-    this.rows.set(id, state);
+  async addTurn(id: string, turn: ChatTurn): Promise<number> {
+    const { turns, history } = this.rows.get(id) ?? { turns: 0, history: [] };
+    this.rows.set(id, {
+      turns: turns + 1,
+      history: [
+        ...history,
+        { role: 'user', content: turn.userText },
+        { role: 'assistant', content: turn.replyText },
+      ],
+    });
+    return turns + 1;
   }
 }

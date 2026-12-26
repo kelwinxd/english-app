@@ -37,8 +37,17 @@ export type ChatStreamEvent =
   | { type: 'user'; userText: string }
   | { type: 'reply'; replyText: string; corrections: Correction[] }
   | { type: 'reply_audio'; replyAudio: string }
+  | { type: 'speech'; text: string; audio: string } // chamada: uma frase da resposta
   | { type: 'turns'; turnsUsed: number; turnsMax: number }
-  | { type: 'error'; error: string; detail?: string };
+  | {
+      type: 'mission';
+      turnsUsed: number;
+      maxTurns: number;
+      ended: boolean; // o usuário se despediu
+      checks: { label: string; short: string; ok: boolean }[];
+      completed: boolean; // todos os passos cumpridos
+    }
+  | { type: 'error'; error: string; code?: 'no_speech'; detail?: string };
 
 // Etapa atual do turno em andamento, para feedback de UI.
 export type Stage = 'idle' | 'stt' | 'thinking' | 'tts';
