@@ -11,10 +11,10 @@ import {
   NoSpeechError,
   processTextTurn,
   processTurn,
-  speak,
   type Correction,
   type TurnResult,
 } from '../services/chat.js';
+import { speak } from '../services/voice.js';
 import type { Response } from 'express';
 
 export const chatRouter = Router();
@@ -169,7 +169,7 @@ const textBodySchema = z.object({
   missionRunId: z.string().max(100).optional(),
 });
 
-// Chat por TEXTO (JSON): mesma pipeline, sem Whisper.
+// Chat por TEXTO (JSON): mesma pipeline, sem transcrição.
 chatRouter.post('/message-text', safe(async (req, res) => {
   if (!chatReady()) {
     return res.status(503).json({ error: 'OPENAI_API_KEY não configurada no servidor.' });

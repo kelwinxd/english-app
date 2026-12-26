@@ -2,11 +2,16 @@ import OpenAI from 'openai';
 import { env } from '../env.js';
 import { addSpend } from '../lib/usage.js';
 
-// Preços em US$ usados na estimativa de gasto (arredondados para cima).
-const TTS_PER_CHAR = 20 / 1_000_000;
-const STT_PER_SECOND = 0.006 / 60;
-const LLM_INPUT_PER_CHAR = 0.15 / 1_000_000 / 3; // ~3 caracteres por token
-const LLM_OUTPUT_PER_CALL = (1_000 * 0.6) / 1_000_000;
+/**
+ * Modelo de texto. Sem raciocínio: nos testes, ligá-lo não melhorou as correções
+ * e deixou a resposta mais lenta. (O tipo do SDK ainda não conhece "none".)
+ */
+export const CHAT_MODEL = { model: 'gpt-6-luna', reasoning_effort: 'none' as unknown as 'low' };
+
+// Preços em US$ usados na estimativa de gasto (a voz soma o dela em voice.ts).
+const STT_PER_SECOND = 0.0045 / 60;
+const LLM_INPUT_PER_CHAR = 0.1 / 1_000_000 / 3; // ~3 caracteres por token
+const LLM_OUTPUT_PER_CALL = (1_000 * 0.5) / 1_000_000;
 const MIN_AUDIO_BYTES_PER_SECOND = 750; // opus no bitrate mínimo: pior caso
 
 /** Soma cada chamada (inclusive retentativas) ao gasto do dia. */
@@ -14,24 +19,21 @@ class MeteredOpenAI extends OpenAI {
   protected override async prepareRequest(
     ...[request, ctx]: Parameters<OpenAI['prepareRequest']>
   ): Promise<void> {
-    const body = ctx.options.body as { input?: unknown } | null | undefined;
-    if (ctx.url.endsWith('/audio/speech')) {
-      addSpend(String(body?.input ?? '').length * TTS_PER_CHAR);
-    } else if (ctx.url.endsWith('/chat/completions')) {
-      addSpend(JSON.stringify(body ?? {}).length * LLM_INPUT_PER_CHAR + LLM_OUTPUT_PER_CALL);
+    if (ctx.url.endsWith('/chat/completions')) {
+      addSpend(JSON.stringify(ctx.options.body ?? {}).length * LLM_INPUT_PER_CHAR + LLM_OUTPUT_PER_CALL);
     }
     return super.prepareRequest(request, ctx);
   }
 }
 
 /**
- * Transcrição é cobrada por duração, que só a resposta (verbose_json) informa:
- * reserva o pior caso pelo tamanho do arquivo e acerta quando ela chega.
+ * Transcrição é cobrada por duração, que só a resposta informa: reserva o pior
+ * caso pelo tamanho do arquivo e acerta quando ela chega.
  */
 function meterTranscriptions(api: OpenAI) {
   const original = api.audio.transcriptions.create.bind(api.audio.transcriptions) as (
     ...args: unknown[]
-  ) => Promise<{ duration?: number | string }>;
+  ) => Promise<{ usage?: { seconds?: number } }>;
 
   const metered = async (...args: unknown[]) => {
     const { file } = args[0] as { file?: { size?: number } };
@@ -39,8 +41,8 @@ function meterTranscriptions(api: OpenAI) {
     addSpend(reserved);
     try {
       const result = await original(...args);
-      const seconds = Number(result.duration);
-      if (Number.isFinite(seconds)) addSpend(seconds * STT_PER_SECOND - reserved);
+      const seconds = result.usage?.seconds;
+      if (seconds !== undefined) addSpend(seconds * STT_PER_SECOND - reserved);
       return result;
     } catch (err) {
       addSpend(-reserved);

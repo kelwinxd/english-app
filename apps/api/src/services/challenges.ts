@@ -1,4 +1,4 @@
-import { getOpenAI } from './openaiClient.js';
+import { CHAT_MODEL, getOpenAI } from './openaiClient.js';
 
 // Desafio genérico de múltipla escolha — serve para QUALQUER jogo.
 // O jogo decide como apresentar (balão, cartas, etc.); a fonte é a mesma.
@@ -41,7 +41,7 @@ export async function generateChallenges(level: string, count: number): Promise<
   const api = getOpenAI();
 
   const completion = await api.chat.completions.create({
-    model: 'gpt-4o-mini',
+    ...CHAT_MODEL,
     messages: [
       {
         role: 'system',

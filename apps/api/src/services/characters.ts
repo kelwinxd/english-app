@@ -1,12 +1,13 @@
-// Personagens do MVP. 'voice' usa as vozes do TTS da OpenAI (protótipo);
-// na produtização isso vira voz do ElevenLabs.
+import type { Voice } from './voice.js';
+
+// Personagens do MVP.
 export type Character = {
   id: string;
   name: string; // nome curto, ex.: "Mia"
   role: string; // papel, ex.: "Barista em NY"
   blurb: string; // descrição/"status"
   avatar: string; // URL da foto de perfil (placeholder por enquanto)
-  voice: 'alloy' | 'echo' | 'fable' | 'onyx' | 'nova' | 'shimmer';
+  voice: Voice;
   persona: string;
   hidden?: boolean; // personagens de "ocasião" não aparecem na conversa livre
 };
@@ -18,7 +19,7 @@ export const CHARACTERS: Character[] = [
     role: 'Barista em NY',
     blurb: 'Bate-papo casual numa cafeteria de Nova York.',
     avatar: 'https://i.pravatar.cc/150?img=47',
-    voice: 'nova',
+    voice: 'marin',
     persona:
       'You are Mia, a warm, upbeat barista at a small coffee shop in New York City. ' +
       'You chat casually with a customer who is practicing English. Keep replies short ' +
@@ -30,7 +31,7 @@ export const CHARACTERS: Character[] = [
     role: 'Entrevistador',
     blurb: 'Simulação de entrevista de emprego, tom formal.',
     avatar: 'https://i.pravatar.cc/150?img=68',
-    voice: 'onyx',
+    voice: 'cedar',
     persona:
       'You are Mr. Clarke, a polite but professional job interviewer. You are conducting ' +
       'a mock job interview with a candidate practicing English. Ask one clear interview ' +
@@ -42,7 +43,7 @@ export const CHARACTERS: Character[] = [
     role: 'Atendente',
     blurb: 'Lanchonete: faça seu pedido em inglês.',
     avatar: '/avatars/leo-rosto.webp',
-    voice: 'onyx',
+    voice: 'cedar',
     hidden: true,
     persona:
       "You are Leo, a friendly server at Sunny's Diner, a casual American snack bar. " +
@@ -58,7 +59,7 @@ export const CHARACTERS: Character[] = [
     role: 'Colega de trabalho',
     blurb: 'Trabalho: converse com um colega sobre o projeto.',
     avatar: 'https://i.pravatar.cc/150?img=12',
-    voice: 'echo',
+    voice: 'verse',
     hidden: true,
     persona:
       'You are Alex, a friendly, easy-going coworker. You and the user are colleagues working ' +
@@ -74,7 +75,7 @@ export const CHARACTERS: Character[] = [
     role: 'Bartender',
     blurb: 'Bar: peça uma bebida e bata papo em inglês.',
     avatar: 'https://i.pravatar.cc/150?img=52',
-    voice: 'onyx',
+    voice: 'cedar',
     hidden: true,
     persona:
       'You are Leo, a friendly, laid-back bartender at The Tipsy Owl, a cozy evening bar. ' +

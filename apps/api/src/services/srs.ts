@@ -1,4 +1,4 @@
-import { getOpenAI } from './openaiClient.js';
+import { CHAT_MODEL, getOpenAI } from './openaiClient.js';
 
 export type SrsSuggestion = { translation: string; example: string; tags: string[] };
 
@@ -22,7 +22,7 @@ export async function suggestItem(content: string): Promise<SrsSuggestion> {
   const api = getOpenAI();
 
   const completion = await api.chat.completions.create({
-    model: 'gpt-4o-mini',
+    ...CHAT_MODEL,
     messages: [
       {
         role: 'system',

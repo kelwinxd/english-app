@@ -63,6 +63,17 @@ workspace), então instala/builda isolado na subpasta sem problema.
   Se o log mostrar "limite diário por IP" com pouco uso, a Railway pode estar
   mandando o IP dela; aumente `AI_IP_DAILY` e `AI_IP_PER_MINUTE`.
 
+### Modelos da OpenAI
+
+| Uso                   | Modelo                  | Onde trocar                              |
+| --------------------- | ----------------------- | ---------------------------------------- |
+| Voz dos personagens   | `gpt-realtime-2.1-mini` | `apps/api/src/services/voice.ts`         |
+| Respostas e correções | `gpt-6-luna`            | `CHAT_MODEL`, em `services/openaiClient.ts` |
+| Transcrição           | `gpt-transcribe`        | `apps/api/src/services/transcribe.ts`    |
+
+A voz usa WebSocket e tem limite de tokens por minuto na OpenAI. No limite medido
+em dez/2026 (200 mil), cabem perto de 90 frases por minuto, somando todos os usuários.
+
 ### Front (Vercel) apontando para a API
 
 No projeto da Vercel, setar `VITE_API_URL` para a URL pública da API na Railway

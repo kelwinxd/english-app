@@ -1,4 +1,4 @@
-import { getOpenAI } from './openaiClient.js';
+import { CHAT_MODEL, getOpenAI } from './openaiClient.js';
 import type { ChatMessage, MissionTracking, OrderLine } from './chat.js';
 import { MISSIONS, SCENARIO_MENUS, type MenuEntry, type Mission } from './missionCatalog.js';
 
@@ -209,7 +209,7 @@ export async function evaluateMission(
       .map((t) => `${t.role === 'user' ? 'Customer' : 'Leo'}: ${t.content}`)
       .join('\n');
     const completion = await getOpenAI().chat.completions.create({
-      model: 'gpt-4o-mini',
+      ...CHAT_MODEL,
       temperature: 0.2,
       response_format: { type: 'json_schema', json_schema: EVAL_SCHEMA },
       messages: [

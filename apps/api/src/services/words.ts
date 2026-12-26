@@ -1,5 +1,5 @@
-import { toFile } from 'openai';
-import { getOpenAI } from './openaiClient.js';
+import { CHAT_MODEL, getOpenAI } from './openaiClient.js';
+import { transcribe } from './transcribe.js';
 
 export type WordCheck = { word: string; related: boolean };
 
@@ -18,7 +18,7 @@ const WORD_SCHEMA = {
 } as const;
 
 /**
- * Jogo de encadear palavras (por ÁUDIO): transcreve a palavra falada (Whisper)
+ * Jogo de encadear palavras (por ÁUDIO): transcreve a palavra falada
  * e decide, via LLM, se ela é relacionada ao tema.
  */
 export async function checkWord(
@@ -26,15 +26,7 @@ export async function checkWord(
   mimeType: string,
   theme: string,
 ): Promise<WordCheck> {
-  const api = getOpenAI();
-  const file = await toFile(audio, 'word.webm', { type: mimeType });
-  const stt = await api.audio.transcriptions.create({
-    model: 'whisper-1',
-    file,
-    language: 'en',
-    response_format: 'verbose_json', // traz a duração, usada no cálculo de gasto
-  });
-  return judgeWord(stt.text.trim(), theme);
+  return judgeWord(await transcribe(audio, mimeType), theme);
 }
 
 /**
@@ -45,7 +37,7 @@ async function judgeWord(spoken: string, theme: string): Promise<WordCheck> {
   const api = getOpenAI();
 
   const completion = await api.chat.completions.create({
-    model: 'gpt-4o-mini',
+    ...CHAT_MODEL,
     messages: [
       {
         role: 'system',
@@ -84,7 +76,7 @@ export async function checkTextWord(
   const spoken = text.trim();
 
   const completion = await api.chat.completions.create({
-    model: 'gpt-4o-mini',
+    ...CHAT_MODEL,
     messages: [
       {
         role: 'system',

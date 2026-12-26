@@ -1,6 +1,7 @@
-import { toFile } from 'openai';
 import type { Character } from './characters.js';
-import { getOpenAI, openaiReady } from './openaiClient.js';
+import { CHAT_MODEL, getOpenAI, openaiReady } from './openaiClient.js';
+import { transcribe } from './transcribe.js';
+import { speak, warmUpVoice } from './voice.js';
 
 // ---------------------------------------------------------------------------
 // Pipeline de uma troca de mensagem. Esta é a parte que PERMANECE quando o
@@ -38,30 +39,6 @@ export type TurnResult = {
 
 export function chatReady(): boolean {
   return openaiReady();
-}
-
-/**
- * TTS avulso: lê em voz alta um texto PRONTO (sem LLM). Usado por frases
- * estáticas, como a fala do personagem quando o cronômetro zera.
- */
-export async function speak(
-  text: string,
-  voice: Character['voice'],
-  model: 'tts-1' | 'gpt-4o-mini-tts' = 'tts-1', // o segundo responde mais rápido (chamada)
-): Promise<string> {
-  const api = getOpenAI();
-  const speech = await api.audio.speech.create({ model, voice, input: text });
-  return Buffer.from(await speech.arrayBuffer()).toString('base64');
-}
-
-// Extensão que o Whisper usa pra detectar o formato do áudio.
-function extFromMime(mime: string): string {
-  if (mime.includes('webm')) return 'webm';
-  if (mime.includes('ogg')) return 'ogg';
-  if (mime.includes('mp4') || mime.includes('m4a') || mime.includes('aac')) return 'm4a';
-  if (mime.includes('mpeg') || mime.includes('mp3')) return 'mp3';
-  if (mime.includes('wav')) return 'wav';
-  return 'webm';
 }
 
 // Structured output: resposta do personagem + correções do que o usuário falou.
@@ -188,40 +165,11 @@ function partialReply(raw: string): { text: string; done: boolean } {
 /** A gravação não tinha fala reconhecível. */
 export class NoSpeechError extends Error {}
 
-type AudioFile = Awaited<ReturnType<typeof toFile>>;
-
-/**
- * Whisper: os modelos mais novos respondem antes, mas erram muito mais com
- * sotaque brasileiro e inventam texto quando só há ruído.
- */
-async function transcribe(file: AudioFile, vocabulary?: string[]): Promise<string> {
-  const stt = await getOpenAI().audio.transcriptions.create({
-    model: 'whisper-1',
-    file,
-    language: 'en',
-    // Palavras prováveis da cena: ajuda com sotaque e com termos como "gluten-free".
-    ...(vocabulary?.length ? { prompt: `${vocabulary.join(', ')}.` } : {}),
-    response_format: 'verbose_json',
-    temperature: 0,
-  });
-  // Em silêncio o Whisper inventa frases: descarta os trechos que ele mesmo
-  // marca como provável ausência de fala.
-  const segments = stt.segments ?? [];
-  const heard = segments.filter((s) => !(s.no_speech_prob > 0.6 && s.avg_logprob < -0.5));
-  return segments.length ? heard.map((s) => s.text).join('') : stt.text;
-}
-
-/** Troca por ÁUDIO: transcreve (Whisper) e segue o pipeline. */
+/** Troca por ÁUDIO: transcreve e segue o pipeline. */
 export async function processTurn(
   params: TurnParams & { audio: Buffer; mimeType: string; vocabulary?: string[]; interrupted?: boolean },
 ): Promise<TurnResult> {
-  const api = getOpenAI();
-
-  // 1. STT — Whisper. language 'en' porque o alvo é prática de inglês.
-  const file = await toFile(params.audio, `audio.${extFromMime(params.mimeType)}`, {
-    type: params.mimeType,
-  });
-  const heard = await transcribe(file, params.vocabulary);
+  const heard = await transcribe(params.audio, params.mimeType, params.vocabulary);
   const userText = heard
     .trim()
     // Com sotaque brasileiro (TH como F), "thank you" é ouvido como palavrão.
@@ -232,7 +180,7 @@ export async function processTurn(
   return respond(userText, params);
 }
 
-/** Troca por TEXTO: usa a mensagem digitada direto (sem Whisper). */
+/** Troca por TEXTO: usa a mensagem digitada direto (sem transcrição). */
 export async function processTextTurn(
   params: TurnParams & { text: string },
 ): Promise<TurnResult> {
@@ -244,6 +192,7 @@ export async function processTextTurn(
 /** LLM (resposta + correções) + TTS. Compartilhado por áudio e texto. */
 async function respond(userText: string, params: TurnParams): Promise<TurnResult> {
   const api = getOpenAI();
+  warmUpVoice(params.character.voice);
 
   const correctGrammar = params.correctGrammar ?? true;
   const extra = params.extraContext?.trim();
@@ -276,7 +225,7 @@ async function respond(userText: string, params: TurnParams): Promise<TurnResult
   const systemPrompt = basePrompt + liveRule + endingRule + (params.tracking ? trackingRule(params.tracking) : '');
 
   const request = {
-    model: 'gpt-4o-mini',
+    ...CHAT_MODEL,
     messages: [
       { role: 'system' as const, content: systemPrompt },
       ...params.history,
@@ -295,7 +244,7 @@ async function respond(userText: string, params: TurnParams): Promise<TurnResult
     const say = (sentence: string) => {
       const text = sentence.trim();
       if (!text) return;
-      const audio = speak(text, params.character.voice, 'gpt-4o-mini-tts');
+      const audio = speak(text, params.character.voice);
       audio.catch(() => {}); // o erro aparece em `voices`, na vez desta frase
       voices = voices.then(async () => onSpeech(text, await audio));
       voices.catch(() => {});
@@ -371,7 +320,6 @@ async function respond(userText: string, params: TurnParams): Promise<TurnResult
     : [];
   await params.onReply?.(replyText, corrections);
 
-  // TTS — OpenAI tts-1 (protótipo; ElevenLabs entra na produtização).
   await voices;
   const replyAudioBase64 = onSpeech ? '' : await speak(replyText, params.character.voice);
 
