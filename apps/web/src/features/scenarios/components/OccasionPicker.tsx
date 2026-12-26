@@ -1,7 +1,8 @@
 import { cn } from '@/lib/utils';
+import { preloadAvatar } from '@/features/avatar';
 import { SCENARIOS, type Scenario } from '../data';
 
-/** Grade de "Treinar ocasiões". Só as ativas são clicáveis (MVP: lanchonete). */
+/** Grade de "Treinar ocasiões". Só as ativas são clicáveis ; o personagem já começa a carregar no toque. */
 export function OccasionPicker({ onPick }: { onPick: (s: Scenario) => void }) {
   return (
     <div className="mb-6">
@@ -11,6 +12,7 @@ export function OccasionPicker({ onPick }: { onPick: (s: Scenario) => void }) {
           <button
             key={s.id}
             type="button"
+            onPointerEnter={() => s.avatar3D && preloadAvatar(s.avatar3D)}
             onClick={() => s.available && onPick(s)}
             disabled={!s.available}
             className={cn(

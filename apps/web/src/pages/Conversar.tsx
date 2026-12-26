@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { warmUpStage } from '@/features/avatar';
 import { useChat, BackLink, CharacterPicker, ChatWindow } from '@/features/chat';
 import { OccasionPicker, ScenarioRunner, type Scenario } from '@/features/scenarios';
 
@@ -26,6 +27,8 @@ export function Conversar() {
   } = useChat();
 
   const [scenario, setScenario] = useState<Scenario | null>(null);
+
+  useEffect(warmUpStage, []);
 
   return (
     <main className="mx-auto flex h-dvh max-w-md flex-col px-4 py-4">

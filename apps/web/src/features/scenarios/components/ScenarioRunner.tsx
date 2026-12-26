@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { ScenarioChat } from './ScenarioChat';
-import type { Scenario } from '../data';
+import { preloadAvatar } from '@/features/avatar';
+import { castScenario, type Scenario } from '../data';
 
 /**
  * Orquestra um cenário: se ele tem um escopo a escolher antes (ex.: Trabalho →
@@ -14,7 +15,7 @@ export function ScenarioRunner({ scenario, onExit }: { scenario: Scenario; onExi
   if (needsScope && scope === null) {
     return <ScopePicker scenario={scenario} onConfirm={setScope} onExit={onExit} />;
   }
-  return <ScenarioChat scenario={scenario} scope={scope ?? undefined} onExit={onExit} />;
+  return <ScenarioChat scenario={castScenario(scenario, scope ?? undefined)} scope={scope ?? undefined} onExit={onExit} />;
 }
 
 function ScopePicker({
@@ -28,6 +29,12 @@ function ScopePicker({
 }) {
   const options = scenario.scopeOptions ?? [];
   const [value, setValue] = useState(options[0]?.value ?? '');
+  const avatar = castScenario(scenario, value).avatar3D;
+
+  // Adianta o personagem da área enquanto a pessoa escolhe.
+  useEffect(() => {
+    if (avatar) preloadAvatar(avatar);
+  }, [avatar]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col rounded-2xl border p-5">

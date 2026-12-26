@@ -6,7 +6,7 @@ App de inglês instalável (PWA), em fase de protótipo. Planejamento e escopo e
 
 - **Aprender**: lições com quiz, separadas em tempos verbais e gramática.
 - **Jogar**: Balão da Gramática, Palavras por Tema e Imagem → Palavra.
-- **Conversar**: chat por áudio ou texto com personagens e correção gramatical opcional. Inclui **Treinar ocasiões**: lanchonete (com o atendente Leo em 3D, que fala e gesticula), bar e trabalho (faculdade em breve).
+- **Conversar**: chat por áudio ou texto com personagens e correção gramatical opcional. Inclui **Treinar ocasiões**: lanchonete, bar, entrevista e trabalho, com personagens 3D que falam e gesticulam, em chat ou chamada, no modo livre ou com missões (faculdade em breve).
 - **Flashcards**: suas palavras com revisão espaçada (FSRS) e sugestão de tradução e exemplo por IA.
 
 Ainda não há login, banco em uso, fila de áudio nem pagamento. Flashcards e progresso ficam no `localStorage` do navegador; o histórico do chat fica na memória da API e some ao reiniciar.

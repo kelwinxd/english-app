@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { readAvatar3D, saveAvatar3D, TalkingLeo, useSpeech } from '@/features/avatar';
+import { CAST, ordersDrink, readAvatar3D, saveAvatar3D, TalkingCharacter, useSpeech, type Gesture } from '@/features/avatar';
 import { CallButton, CallControls, CallTimer, useCall } from '@/features/call';
 import { Avatar } from '@/features/chat/components/Avatar';
 import { MessageList } from '@/features/chat/components/MessageList';
@@ -10,8 +10,11 @@ import { useVoiceOnly } from '@/features/chat/useVoiceOnly';
 import { MissionMenu, MissionObjective, MissionResultCard, MissionSteps, ModeBar, ModePicker, useMission, type TalkMode } from '@/features/missions';
 import { useScenario } from '../useScenario';
 import { ScenarioSettings } from './ScenarioSettings';
+import { LoadingScene } from './LoadingScene';
 import { MenuStrip } from './MenuStrip';
-import { menuImage, scenarioBackground, type Scenario } from '../data';
+import { menuImage, type Scenario } from '../data';
+
+const LOADING_LIMIT_MS = 20_000; // conexão muito lenta: abre com a foto e o 3D entra depois
 
 export function ScenarioChat({
   scenario,
@@ -37,8 +40,23 @@ export function ScenarioChat({
   const missionEventRef = useRef<ReturnType<typeof useMission>['onMissionEvent']>();
   const [choosingMode, setChoosingMode] = useState(!!scenario.hasMissions);
   const s = useScenario(scenario, scope, play, (evt) => missionEventRef.current?.(evt), !scenario.hasMissions);
-  const mission = useMission(scenario.id, s, stop);
+  const mission = useMission(scenario.missionSet ?? scenario.id, s, stop);
   missionEventRef.current = mission.onMissionEvent;
+
+  // A tela só abre com o personagem carregado.
+  const [shown, setShown] = useState(!scenario.avatar3D);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShown(true), LOADING_LIMIT_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Pediu uma bebida no bar: ele começa a preparar enquanto conversa.
+  const requestRef = useRef<Gesture | 'preparar' | null>(null);
+  const userLines = s.entries.filter((e) => e.role === 'user');
+  const lastUserLine = userLines[userLines.length - 1]?.text ?? '';
+  useEffect(() => {
+    if (scenario.id === 'bar' && ordersDrink(lastUserLine)) requestRef.current = 'preparar';
+  }, [scenario.id, userLines.length, lastUserLine]);
 
   const call = useCall(scenario.characterId, s, speech);
   const inCall = call.status !== 'off';
@@ -86,19 +104,20 @@ export function ScenarioChat({
   }
 
   const [bgFailed, setBgFailed] = useState(false);
-  const background = scenarioBackground(scenario, scope); // cena certa por escopo
+  const backdrop = scenario.avatar3D && CAST[scenario.avatar3D].backdrop;
+  const background = backdrop ?? (scenario.background && menuImage(scenario.background, 600));
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border">
-      {/* Cena de fundo (muda conforme o cenário/área escolhida) */}
+      {/* Cena de fundo: ambiente do personagem ou foto do lugar */}
       {background && !bgFailed ? (
         // a moldura corta a ampliação da foto, para ela não criar rolagem no cartão
         <div className="absolute inset-0 overflow-hidden">
           <img
-            src={menuImage(background, 600)}
+            src={background}
             alt=""
             onError={() => setBgFailed(true)}
-            className={cn('h-full w-full object-cover', scenario.avatar3D && 'scale-110 blur-[3px]')}
+            className={cn('h-full w-full object-cover', scenario.avatar3D && !backdrop && 'scale-110 blur-[3px]')}
           />
         </div>
       ) : (
@@ -107,7 +126,14 @@ export function ScenarioChat({
       {/* Overlay para legibilidade */}
       {scenario.avatar3D ? (
         <>
-          <TalkingLeo speech={speech} enabled={avatar3D} className="absolute inset-0" />
+          <TalkingCharacter
+            avatar={scenario.avatar3D}
+            speech={speech}
+            enabled={avatar3D}
+            requestRef={requestRef}
+            onShown={() => setShown(true)}
+            className="absolute inset-0"
+          />
           <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/60 to-transparent" />
         </>
       ) : (
@@ -185,7 +211,7 @@ export function ScenarioChat({
           entries={s.entries}
           stage={s.stage}
           onReplay={play}
-          floating={scenario.avatar3D}
+          floating={!!scenario.avatar3D}
           voiceOnly={voiceOnly}
         />
         )}
@@ -248,6 +274,14 @@ export function ScenarioChat({
         </div>
       </div>
 
+      {!shown && (
+        <LoadingScene
+          face={scenario.avatar}
+          name={scenario.characterName}
+          place={`${scenario.label} · ${scenario.place}`}
+          onExit={onExit}
+        />
+      )}
       {choosingMode && !mission.menuOpen && (
         <ModePicker
           place={`${scenario.label} · ${scenario.place}`}

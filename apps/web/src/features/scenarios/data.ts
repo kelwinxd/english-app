@@ -1,7 +1,9 @@
 // "Treinar ocasiões": cenários de conversa guiada dentro do Conversar.
-// MVP: só a lanchonete está ativa. O personagem (persona) vive no backend como
+// O personagem (persona) vive no backend como
 // personagem oculto (id abaixo). Imagens do cardápio vêm do Wikimedia Commons
 // (link direto) com emoji de fallback se a imagem falhar.
+
+import type { AvatarId } from '@/features/avatar';
 
 export type MenuItem = {
   en: string;
@@ -34,22 +36,34 @@ export type Scenario = {
   contextTemplate?: string; // escopo enviado à IA com {scope}
   hasMissions?: boolean; // pergunta o modo (livre ou missão) ao entrar
   hasCall?: boolean; // tem o botão Ligar (conversa ao vivo)
-  avatar3D?: boolean; // personagem 3D que fala (features/avatar)
+  avatar3D?: AvatarId; // personagem 3D que fala (features/avatar)
+  missionSet?: string; // missões de outro cenário da API (padrão: o próprio id)
+  // Quem aparece em cada escopo (ex.: vendas → Ryan, marketing → Emma).
+  scopeCast?: Record<string, Partial<Scenario>>;
   speakOpening?: boolean; // lê a fala de abertura em voz alta (TTS)
-  // Fundo específico por escopo (ex.: cada área de trabalho tem sua cena).
-  // Cai no `background` padrão quando a área não estiver no mapa.
-  scopeBackgrounds?: Record<string, string>;
 };
 
-/** Fundo efetivo do cenário, considerando o escopo escolhido. */
-export function scenarioBackground(scenario: Scenario, scope?: string): string {
-  if (scope && scenario.scopeBackgrounds?.[scope]) return scenario.scopeBackgrounds[scope];
-  return scenario.background;
+/** Cenário com o personagem, o lugar e as missões do escopo escolhido. */
+export function castScenario(scenario: Scenario, scope?: string): Scenario {
+  return { ...scenario, ...(scope ? scenario.scopeCast?.[scope] : undefined) };
 }
 
 export function menuImage(file: string, width = 200) {
   return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=${width}`;
 }
+
+const RYAN = {
+  characterId: 'work-sales',
+  characterName: 'Ryan',
+  avatar: '/avatars/ryan-rosto.webp',
+  avatar3D: 'ryan' as const,
+};
+const EMMA = {
+  characterId: 'work-marketing',
+  characterName: 'Emma',
+  avatar: '/avatars/emma-rosto.webp',
+  avatar3D: 'emma' as const,
+};
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -60,7 +74,7 @@ export const SCENARIOS: Scenario[] = [
     characterId: 'diner-waitress',
     characterName: 'Leo',
     avatar: '/avatars/leo-rosto.webp',
-    avatar3D: true,
+    avatar3D: 'leo',
     hasMissions: true,
     hasCall: true,
     speakOpening: true,
@@ -82,8 +96,11 @@ export const SCENARIOS: Scenario[] = [
     emoji: '🍻',
     available: true,
     characterId: 'bar-bartender',
-    characterName: 'Leo',
-    avatar: 'https://i.pravatar.cc/150?img=52',
+    characterName: 'Frank',
+    avatar: '/avatars/frank-rosto.webp',
+    avatar3D: 'frank',
+    hasMissions: true,
+    hasCall: true,
     place: 'The Tipsy Owl',
     background: 'Neptune bartender zoom.jpg',
     openingLine: "Hey, welcome to The Tipsy Owl! Grab a seat — what can I pour you tonight?",
@@ -98,13 +115,37 @@ export const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    id: 'interview',
+    label: 'Entrevista',
+    emoji: '👔',
+    available: true,
+    characterId: 'interview-manager',
+    characterName: 'Daniel',
+    avatar: '/avatars/daniel-rosto.webp',
+    avatar3D: 'daniel',
+    hasMissions: true,
+    hasCall: true,
+    speakOpening: true,
+    place: 'Sala do gerente',
+    background: 'Job interview.jpg',
+    openingLine: "Good morning! I'm Daniel, thanks for coming in. Which job are you applying for?",
+    menu: [],
+  },
+  {
     id: 'work',
     label: 'Trabalho',
     emoji: '💼',
     available: true,
-    characterId: 'work-colleague',
-    characterName: 'Alex',
-    avatar: 'https://i.pravatar.cc/150?img=12',
+    ...RYAN,
+    hasMissions: true,
+    hasCall: true,
+    scopeCast: {
+      sales: { missionSet: 'work-sales', place: 'Equipe de vendas' },
+      marketing: { ...EMMA, missionSet: 'work-marketing', place: 'Estúdio de marketing' },
+      'customer support': { ...EMMA, missionSet: 'office-emma' },
+      'human resources': { ...EMMA, missionSet: 'office-emma' },
+    },
+    missionSet: 'office-ryan',
     place: 'Escritório',
     background: 'Coworking space.jpg',
     openingLine: '', // gerado a partir da área escolhida (openingTemplate)
@@ -128,18 +169,6 @@ export const SCENARIOS: Scenario[] = [
       'Keep the whole conversation about work in {scope}: tasks, deadlines, ideas, ' +
       'the project status and office small talk. Use realistic {scope} vocabulary.',
     speakOpening: true,
-    // Cena certa por profissão (Wikimedia Commons). Áreas fora do mapa usam o
-    // fundo padrão (coworking).
-    scopeBackgrounds: {
-      sales: 'Provision Shop Riangdo South West Khasi Oct24 A7CR 04231.jpg',
-      marketing:
-        'Vialiki Voz Conference 2025 Pärnumaa Presentation at the conference (BW photo).jpg',
-      IT: 'Software Developer at Work.jpg',
-      commercial: 'Meeting.jpg',
-      'customer support': 'Call Center Agent.jpg',
-      'human resources': 'Job interview.jpg',
-      operations: 'Worker installs a glass panel in a warehouse.jpg',
-    },
   },
   {
     id: 'college',

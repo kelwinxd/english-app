@@ -120,7 +120,7 @@ function trackingRule(t: MissionTracking): string {
   if (t.goals.length) {
     rules.push(
       'In "goals", set each one to true only if it already happened in the WHOLE conversation, ' +
-        'said by the CUSTOMER and not just by you: ' +
+        'said by the USER (the customer, candidate or coworker) and not just by you: ' +
         `${t.goals.map((g) => `"${g.id}" = ${g.description}`).join('; ')}.`,
     );
   }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { useSpeech, type Gesture } from '@/features/avatar';
-import { LeoStage, type StageStats } from '@/features/avatar/LeoStage';
+import { CAST, useSpeech, type AvatarId, type Gesture } from '@/features/avatar';
+import { CharacterStage, type StageStats } from '@/features/avatar/CharacterStage';
 import sampleAudio from '@/features/avatar/assets/leo-teste.mp3';
 import { BackLink } from '@/features/chat';
 import { apiPost } from '@/lib/api';
@@ -10,17 +10,22 @@ const SAMPLE = {
   text: "Hi there! Welcome to Sunny's Diner. What can I get you today? The burger is five dollars.",
   audio: sampleAudio,
 };
-const GESTURES: { id: Gesture; label: string }[] = [
+const GESTURES: { id: Gesture | 'preparar'; label: string }[] = [
   { id: 'acenar', label: 'Acenar' },
   { id: 'receber', label: 'Receber' },
   { id: 'oferecer', label: 'Oferecer' },
   { id: 'cinco', label: 'Cinco' },
+  { id: 'explicar', label: 'Explicar' },
+  { id: 'comparar', label: 'Comparar' },
+  { id: 'animar', label: 'Animar' },
+  { id: 'preparar', label: 'Preparar' },
 ];
 const button = 'rounded-xl border bg-card px-3 py-2 text-sm font-medium hover:border-primary hover:bg-accent disabled:opacity-50';
 
 export default function TesteLeo() {
   const { speak, stop, speaking, speechRef, getTime } = useSpeech();
-  const requestRef = useRef<Gesture | null>(null);
+  const requestRef = useRef<Gesture | 'preparar' | null>(null);
+  const [who, setWho] = useState((new URLSearchParams(location.search).get('quem') ?? 'leo') as AvatarId);
   const [close, setClose] = useState(false);
   const [stats, setStats] = useState<StageStats | null>(null);
   const [text, setText] = useState('Sure! One orange juice coming right up.');
@@ -49,7 +54,7 @@ export default function TesteLeo() {
     <main className="mx-auto flex h-dvh max-w-3xl flex-col gap-3 px-4 py-4">
       <BackLink />
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-gradient-to-b from-amber-100 via-orange-200 to-amber-700">
-        <LeoStage close={close} onStats={setStats} speechRef={speechRef} getTime={getTime} requestRef={requestRef} />
+        <CharacterStage key={who} cast={CAST[who]} close={close} onStats={setStats} speechRef={speechRef} getTime={getTime} requestRef={requestRef} />
         {stats && (
           <p data-testid="stats" className="absolute left-2 top-2 rounded bg-black/50 px-2 py-1 text-xs text-white">
             {stats.fps} fps · {stats.calls} desenhos · {Math.round(stats.triangles / 1000)} mil triângulos
@@ -57,6 +62,11 @@ export default function TesteLeo() {
         )}
       </div>
       <div className="flex flex-wrap gap-2">
+        <select aria-label="Personagem" className={button} value={who} onChange={(e) => setWho(e.target.value as AvatarId)}>
+          {Object.keys(CAST).map((id) => (
+            <option key={id}>{id}</option>
+          ))}
+        </select>
         <button type="button" className={button} disabled={loading} onClick={() => (speaking ? stop() : run(() => speak(SAMPLE.text, SAMPLE.audio)))}>
           {speaking ? 'Parar' : 'Falar exemplo'}
         </button>

@@ -1,14 +1,13 @@
 import { useMemo } from 'react';
-import { useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { useModel } from './loader';
 
 /**
- * Balcão com os objetos da lanchonete (blender/leo/balcao.py). Sombras e
- * reflexos já vêm gravados nas texturas, então ele não usa as luzes da cena.
+ * Balcão ou mesa com os objetos (blender/leo/balcao.py e blender/personagens/moveis.py).
+ * Sombras e reflexos já vêm gravados nas texturas, então ele não usa as luzes da cena.
  */
-export function Counter() {
-  const { scene } = useLoader(GLTFLoader, '/avatars/balcao.glb');
+export function Furniture({ url }: { url: string }) {
+  const { scene } = useModel(url);
 
   useMemo(() => {
     scene.traverse((o) => {

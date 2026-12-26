@@ -74,8 +74,8 @@ def pintar(clothes):
     me.materials.clear(); me.materials.append(tint('Camiseta', (.40, .018, .022), True)); me.materials.append(tint('Calca', (.10, .09, .085)))
     for p in me.polygons: p.material_index = 0 if tops[comp[p.vertices[0]]][1] > 1.25 else 1
 
-def avental(clothes, rig, t):
-    m = mat('Avental', DARK, .85)
+def avental(clothes, rig, t, nome='LEO', cor=DARK, largura=1.0):
+    m = mat('Avental', cor, .85)
     def front(x, z, d=.011):
         h = t.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0]
         return h.y - d if h else None
@@ -84,6 +84,7 @@ def avental(clothes, rig, t):
     for j in range(NZ):
         z = Z0 + (Z1 - Z0) * j / (NZ - 1)
         hw = .185 if z < WAIST else .185 - (.185 - .105) * min(1, (z - WAIST) / .13) ** .7
+        hw *= largura
         row = [(hw * (2 * i / (NX - 1) - 1)) for i in range(NX)]
         ys.append([[x, front(x, z), z] for x in row])
     for r in ys:  # tecido estica por cima dos vaos
@@ -132,7 +133,7 @@ def avental(clothes, rig, t):
     w, h = .030, .0125
     c = mesh('Leo.cracha', [(x-w, y, z-h), (x+w, y, z-h), (x+w, y, z+h), (x-w, y, z+h)], [(0, 1, 2, 3)], [mat('Cracha', CREAM, .35)], rig, .003, sub=0)
     weights_near(c, clothes, rig)
-    cu = bpy.data.curves.new('LEO', 'FONT'); cu.body = 'LEO'; cu.size = .021; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = .0006
+    cu = bpy.data.curves.new('LEO', 'FONT'); cu.body = nome; cu.size = .021 * min(1, 3.4 / len(nome)); cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = .0006
     tx = bpy.data.objects.new('tmp', cu); bpy.context.scene.collection.objects.link(tx)
     tx.location = (x, y - .0045, z); tx.rotation_euler = (math.pi / 2, 0, 0)
     bpy.context.view_layer.update()

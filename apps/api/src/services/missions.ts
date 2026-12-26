@@ -1,4 +1,5 @@
 import { CHAT_MODEL, getOpenAI } from './openaiClient.js';
+import { getCharacter } from './characters.js';
 import type { ChatMessage, MissionTracking, OrderLine } from './chat.js';
 import { MISSIONS, SCENARIO_MENUS, type MenuEntry, type Mission } from './missionCatalog.js';
 
@@ -132,8 +133,8 @@ export function checkMission(m: Mission, progress: MissionProgress) {
   const checks: MissionCheck[] = [];
   for (const cat of categories) {
     checks.push({
-      label: cat === 'food' ? 'Pedir um lanche' : 'Pedir uma bebida',
-      short: cat === 'food' ? 'Lanche' : 'Bebida',
+      label: cat === 'drink' ? 'Pedir uma bebida' : m.scenarioId === 'bar' ? 'Pedir uma porção' : 'Pedir um lanche',
+      short: cat === 'drink' ? 'Bebida' : m.scenarioId === 'bar' ? 'Porção' : 'Lanche',
       ok: items.some((it) => it.category === cat),
     });
   }
@@ -196,17 +197,18 @@ export async function evaluateMission(
   progress: MissionProgress,
 ): Promise<MissionEvaluation> {
   const status = checkMission(m, progress);
+  const name = getCharacter(m.characterId)?.name ?? 'Character';
   const userTurns = transcript.filter((t) => t.role === 'user').length;
 
   let raw: RawEvaluation = {
-    feedback_pt: 'Você ainda não conversou com o Leo nesta missão.',
+    feedback_pt: 'Você ainda não conversou nesta missão.',
     vocab_used_well: [],
     vocab_struggled: [],
   };
 
   if (userTurns > 0) {
     const lines = transcript
-      .map((t) => `${t.role === 'user' ? 'Customer' : 'Leo'}: ${t.content}`)
+      .map((t) => `${t.role === 'user' ? 'Customer' : name}: ${t.content}`)
       .join('\n');
     const completion = await getOpenAI().chat.completions.create({
       ...CHAT_MODEL,
@@ -220,8 +222,11 @@ export async function evaluateMission(
             'Result already decided: ' +
             (status.completed ? 'completed' : 'not completed') +
             `. Steps: ${status.checks.map((c) => `${c.label} = ${c.ok ? 'done' : 'missing'}`).join('; ')}. ` +
-            `Ordered: ${status.itemsOrdered.map((i) => `${i.quantity}x ${i.name}`).join(', ') || 'nothing'}, ` +
-            `total $${status.totalSpent}.\n\n` +
+            (m.tracksOrder === false
+              ? ''
+              : `Ordered: ${status.itemsOrdered.map((i) => `${i.quantity}x ${i.name}`).join(', ') || 'nothing'}, ` +
+                `total $${status.totalSpent}.`) +
+            '\n\nThe learner is the person marked "Customer" in the transcript.\n\n' +
             'Return:\n' +
             '- "feedback_pt": 1-2 short, encouraging sentences in Brazilian Portuguese about how ' +
             'the customer did. ' +
@@ -233,7 +238,7 @@ export async function evaluateMission(
             'single words like "please", "hi" or "yes".\n' +
             '- "vocab_struggled": up to 3 expressions the CUSTOMER actually got wrong, with the ' +
             'correct English form. Leave it empty if the customer made no real mistakes; never ' +
-            'list what Leo said.\n' +
+            `list what ${name} said.\n` +
             'For each vocab item: "translation" in pt-BR and "example" as a short English sentence ' +
             'from or inspired by the conversation.',
         },
@@ -243,7 +248,7 @@ export async function evaluateMission(
     raw = JSON.parse(completion.choices[0]?.message?.content ?? '{}') as RawEvaluation;
   }
 
-  // "Usou bem" só vale para o que o usuário disse mesmo, não para falas do Leo.
+  // "Usou bem" só vale para o que o usuário disse mesmo, não para falas do personagem.
   const said = norm(transcript.filter((t) => t.role === 'user').map((t) => t.content).join(' '));
 
   return {

@@ -1,3 +1,5 @@
+import { BAR_MENU, OCCASION_MISSIONS } from './missionsOccasions.js';
+
 // Conteúdo das missões (tabela `mission` no futuro). Objetivos e passos em
 // pt-BR, porque são lidos pelo usuário; prompts em inglês, porque vão para a IA.
 
@@ -51,6 +53,7 @@ export const SCENARIO_MENUS: Record<string, MenuEntry[]> = {
     { name: 'Hamburger', price: 8, category: 'food' },
     { name: 'Cake', price: 5, category: 'food' },
   ],
+  bar: BAR_MENU,
 };
 
 const DINER = {
@@ -320,4 +323,5 @@ export const MISSIONS: Mission[] = [
       `end politely. ${JUDGE}`,
     vocabToWatch: ['no onions', 'without', 'extra cheese', 'well done', 'Could you make it'],
   },
+  ...OCCASION_MISSIONS,
 ];
