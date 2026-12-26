@@ -1,18 +1,26 @@
+import { deviceId } from './device';
+
 // Base da API. Em dev fica '/api' (proxy do Vite). Em produção, VITE_API_URL
 // aponta para a URL pública da API no Railway.
 const BASE = import.meta.env.VITE_API_URL || '/api';
 
+function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set('X-Device-Id', deviceId());
+  return fetch(`${BASE}${path}`, { ...init, headers, credentials: 'include' });
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { credentials: 'include' });
-  if (!res.ok) throw new Error(`GET ${path} -> ${res.status}`);
-  return (await res.json()) as T;
+  const res = await request(path);
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(data.error || `GET ${path} -> ${res.status}`);
+  return data as T;
 }
 
 export async function apiPostForm<T>(path: string, form: FormData): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await request(path, {
     method: 'POST',
     body: form,
-    credentials: 'include',
   });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) throw new Error(data.error || `POST ${path} -> ${res.status}`);
@@ -55,7 +63,7 @@ export async function apiPostFormStream<E>(
   form: FormData,
   onEvent: (event: E) => void,
 ): Promise<void> {
-  const res = await fetch(`${BASE}${path}`, { method: 'POST', body: form, credentials: 'include' });
+  const res = await request(path, { method: 'POST', body: form });
   return consumeNdjson(res, path, onEvent);
 }
 
@@ -65,11 +73,10 @@ export async function apiPostJsonStream<E>(
   body: unknown,
   onEvent: (event: E) => void,
 ): Promise<void> {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await request(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    credentials: 'include',
   });
   return consumeNdjson(res, path, onEvent);
 }
@@ -79,13 +86,12 @@ export async function apiPost<T>(
   path: string,
   body: unknown,
 ): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await request(path, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
-    credentials: 'include',
   });
 
   const data = (await res.json().catch(() => ({}))) as T & {

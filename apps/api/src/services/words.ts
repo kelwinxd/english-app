@@ -32,6 +32,7 @@ export async function checkWord(
     model: 'whisper-1',
     file,
     language: 'en',
+    response_format: 'verbose_json', // traz a duração, usada no cálculo de gasto
   });
   return judgeWord(stt.text.trim(), theme);
 }

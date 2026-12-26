@@ -45,6 +45,24 @@ workspace), então instala/builda isolado na subpasta sem problema.
 | `NODE_ENV`       | recomendado | `production`.                                                     |
 | `DATABASE_URL`   | recomendado | Postgres do Supabase (ver abaixo). Sem ela, tudo fica em memória.  |
 
+### Limites das rotas de IA
+
+`apps/api/src/lib/aiGuard.ts` barra abuso antes de chamar a OpenAI. Tudo opcional:
+
+| Variável                | Padrão | O que limita                                             |
+| ----------------------- | ------ | -------------------------------------------------------- |
+| `AI_DAILY_BUDGET_USD`   | 2      | Gasto estimado por dia, somando todos os usuários.       |
+| `AI_DEVICE_DAILY_CHAT`  | 60     | Falas de conversa por aparelho, por dia.                 |
+| `AI_DEVICE_DAILY_OTHER` | 150    | Jogos, sugestões, voz avulsa e avaliação, por aparelho.  |
+| `AI_IP_DAILY`           | 600    | Pedidos de IA por IP, por dia.                           |
+| `AI_IP_PER_MINUTE`      | 40     | Pedidos de IA por IP, por minuto.                        |
+
+- Os contadores ficam em memória: zeram ao reiniciar e valem por réplica (use uma só).
+- O gasto é **estimado**. Configure também um limite mensal no painel da OpenAI.
+- `NODE_ENV=production` é necessário: é o que faz a API ler o IP real (`X-Real-IP`).
+  Se o log mostrar "limite diário por IP" com pouco uso, a Railway pode estar
+  mandando o IP dela; aumente `AI_IP_DAILY` e `AI_IP_PER_MINUTE`.
+
 ### Front (Vercel) apontando para a API
 
 No projeto da Vercel, setar `VITE_API_URL` para a URL pública da API na Railway

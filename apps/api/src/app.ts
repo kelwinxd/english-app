@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './env.js';
+import { aiGuard } from './lib/aiGuard.js';
 import { healthRouter } from './routes/health.js';
 import { chatRouter } from './routes/chat.js';
 import { gameRouter } from './routes/game.js';
@@ -13,6 +14,7 @@ export function createApp() {
 
   app.use(helmet());
   app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
+  app.use(aiGuard); // antes de ler o corpo: pedido barrado não custa nada
   app.use(express.json());
 
   app.get('/', (_req, res) => {
